@@ -8,20 +8,29 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface BusinessDao {
-    @Query("SELECT * FROM businesses WHERE isOwnBusiness = 1 LIMIT 1")
+    @Query("SELECT * FROM businesses WHERE isOwnBusiness = 1 AND isDeleted = 0 LIMIT 1")
     fun observeOwnBusiness(): Flow<BusinessEntity?>
 
-    @Query("SELECT * FROM businesses WHERE isOwnBusiness = 1 LIMIT 1")
+    @Query("SELECT * FROM businesses WHERE isOwnBusiness = 1 AND isDeleted = 0 LIMIT 1")
     suspend fun getOwnBusiness(): BusinessEntity?
 
-    @Query("SELECT * FROM businesses ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM businesses WHERE isDeleted = 0 ORDER BY updatedAt DESC")
     fun observeAllBusinesses(): Flow<List<BusinessEntity>>
 
-    @Query("SELECT * FROM businesses WHERE category = :category ORDER BY updatedAt DESC")
+    @Query("SELECT * FROM businesses WHERE category = :category AND isDeleted = 0 ORDER BY updatedAt DESC")
     fun observeBusinessesByCategory(category: String): Flow<List<BusinessEntity>>
 
     @Query("SELECT * FROM businesses WHERE id = :id LIMIT 1")
     suspend fun getBusinessById(id: String): BusinessEntity?
+
+    @Query("SELECT * FROM businesses WHERE deletionScheduledAt IS NOT NULL AND deletionScheduledAt <= :nowMs")
+    suspend fun getExpiredScheduledBusinesses(nowMs: Long): List<BusinessEntity>
+
+    @Query("UPDATE businesses SET deletionScheduledAt = :scheduledAt WHERE id = :id")
+    suspend fun updateDeletionSchedule(id: String, scheduledAt: Long?)
+
+    @Query("DELETE FROM businesses WHERE id = :id")
+    suspend fun deleteBusinessById(id: String)
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBusiness(business: BusinessEntity)
@@ -49,6 +58,9 @@ interface JobOfferDao {
 
     @Query("DELETE FROM job_offers WHERE businessId = :businessId AND isCancelled = 1")
     suspend fun clearCancelledOffers(businessId: String)
+
+    @Query("DELETE FROM job_offers WHERE businessId = :businessId")
+    suspend fun deleteOffersForBusiness(businessId: String)
 }
 
 @Dao
@@ -67,6 +79,9 @@ interface ProductDao {
 
     @Query("UPDATE products SET isDeleted = 1, updatedAt = :updatedAt WHERE id = :productId")
     suspend fun softDeleteProduct(productId: String, updatedAt: Long)
+
+    @Query("DELETE FROM products WHERE businessId = :businessId")
+    suspend fun deleteProductsForBusiness(businessId: String)
 }
 
 @Dao
@@ -94,6 +109,9 @@ interface StoreRatingHistoryDao {
 
     @Insert
     suspend fun insertSnapshot(snapshot: StoreRatingHistoryEntity)
+
+    @Query("DELETE FROM store_rating_history WHERE businessId = :businessId")
+    suspend fun clearHistoryForBusiness(businessId: String)
 }
 
 @Dao
@@ -109,6 +127,9 @@ interface UserProfileDao {
 
     @Query("UPDATE user_profile SET alertsEnabled = :enabled WHERE id = 'local_user'")
     suspend fun setAlertsEnabled(enabled: Boolean)
+
+    @Query("DELETE FROM user_profile")
+    suspend fun deleteUserProfile()
 }
 
 @Dao
@@ -124,6 +145,9 @@ interface JobAlertSubscriptionDao {
 
     @Query("DELETE FROM job_alert_subscriptions")
     suspend fun clearAll()
+
+    @Query("DELETE FROM job_alert_subscriptions WHERE businessId = :businessId")
+    suspend fun deleteSubscriptionForBusiness(businessId: String)
 }
 
 @Dao
@@ -136,6 +160,9 @@ interface SavedHistoryDao {
 
     @Query("DELETE FROM saved_history_items WHERE id = :id")
     suspend fun deleteItem(id: String)
+
+    @Query("DELETE FROM saved_history_items WHERE businessId = :businessId")
+    suspend fun deleteItemsForBusiness(businessId: String)
 
     @Query("DELETE FROM saved_history_items")
     suspend fun clearAll()
@@ -154,6 +181,9 @@ interface NotificationDao {
 
     @Query("UPDATE app_notifications SET isRead = 1 WHERE id = :id")
     suspend fun markAsRead(id: String)
+
+    @Query("DELETE FROM app_notifications WHERE id = :id")
+    suspend fun deleteNotificationById(id: String)
 
     @Query("DELETE FROM app_notifications WHERE ecosystem = :ecosystem")
     suspend fun clearNotifications(ecosystem: String)
@@ -178,4 +208,7 @@ interface FollowedBusinessDao {
 
     @Query("DELETE FROM followed_businesses WHERE businessId = :businessId")
     suspend fun unfollowBusiness(businessId: String)
+
+    @Query("DELETE FROM followed_businesses")
+    suspend fun clearAll()
 }

@@ -37,24 +37,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.ShoppingBag
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -97,6 +102,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.data.CubaConectaRepository
 import com.example.data.local.AppNotificationEntity
 import com.example.data.local.BusinessEntity
 import com.example.data.local.JobOfferEntity
@@ -110,6 +116,8 @@ import com.example.ui.components.TermsAndConditionsDialog
 import com.example.ui.components.extractEightCubanDigits
 import com.example.ui.components.formatCubanPhone
 import com.example.ui.components.formatDateTime
+import com.example.ui.theme.AlertRed
+import com.example.ui.theme.EmeraldTertiary
 import com.example.util.ExternalIntents
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.launch
@@ -147,6 +155,7 @@ fun BusinessEcosystemScreen(
     var selectedTab by rememberSaveable { mutableStateOf(BusinessTab.OFFERS) }
     val tabHistory = remember { mutableStateListOf<BusinessTab>() }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showDeletionFloatingNotice by rememberSaveable { mutableStateOf(false) }
 
     fun navigateToTab(target: BusinessTab) {
         if (target != selectedTab) {
@@ -161,6 +170,7 @@ fun BusinessEcosystemScreen(
     ) { }
 
     LaunchedEffect(Unit) {
+        viewModel.checkExpiredAccountDeletions(onPurgedOwnBusiness = onSwitchToWelcome)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.POST_NOTIFICATIONS
@@ -172,32 +182,66 @@ fun BusinessEcosystemScreen(
     }
 
     if (showSettings && business != null) {
-        BusinessSettingsScreen(
-            business = business!!,
-            onBack = { showSettings = false },
-            onSaveChanges = { name, province, municipality, address, lat, lng, phone, cat, desc, img ->
-                viewModel.saveOwnBusiness(
-                    name = name,
-                    province = province,
-                    municipality = municipality,
-                    address = address,
-                    latitude = lat,
-                    longitude = lng,
-                    phone = phone,
-                    category = cat,
-                    description = desc,
-                    imagePath = img,
-                    onSaved = {
-                        showSettings = false
-                        scope.launch { snackbarHostState.showSnackbar("Datos de empresa actualizados") }
+        Box(modifier = Modifier.fillMaxSize()) {
+            BusinessSettingsScreen(
+                business = business!!,
+                onBack = { showSettings = false },
+                onSaveChanges = { name, province, municipality, address, lat, lng, phone, cat, desc, img ->
+                    viewModel.saveOwnBusiness(
+                        name = name,
+                        province = province,
+                        municipality = municipality,
+                        address = address,
+                        latitude = lat,
+                        longitude = lng,
+                        phone = phone,
+                        category = cat,
+                        description = desc,
+                        imagePath = img,
+                        onSaved = {
+                            showSettings = false
+                            scope.launch { snackbarHostState.showSnackbar("Datos de empresa actualizados") }
+                        }
+                    )
+                },
+                onRequestDeleteAccount = {
+                    viewModel.scheduleOwnBusinessDeletion {
+                        showDeletionFloatingNotice = true
                     }
+                },
+                onRestoreAccount = {
+                    viewModel.restoreOwnBusinessAccount { restored ->
+                        showDeletionFloatingNotice = false
+                        if (restored) {
+                            showSettings = false
+                            scope.launch { snackbarHostState.showSnackbar("Cuenta restablecida. No se eliminará.") }
+                        } else {
+                            onSwitchToWelcome()
+                        }
+                    }
+                },
+                onSwitchEcosystem = {
+                    showSettings = false
+                    onSwitchToWelcome()
+                }
+            )
+
+            if (showDeletionFloatingNotice) {
+                AccountDeletionFloatingDialog(
+                    onRecover = {
+                        viewModel.restoreOwnBusinessAccount { restored ->
+                            showDeletionFloatingNotice = false
+                            if (restored) {
+                                scope.launch { snackbarHostState.showSnackbar("Cuenta recuperada. No se eliminará.") }
+                            } else {
+                                onSwitchToWelcome()
+                            }
+                        }
+                    },
+                    onDismiss = { showDeletionFloatingNotice = false }
                 )
-            },
-            onSwitchEcosystem = {
-                showSettings = false
-                onSwitchToWelcome()
             }
-        )
+        }
         return
     }
 
@@ -325,83 +369,205 @@ fun BusinessEcosystemScreen(
             }
         }
     ) { padding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
         ) {
-            when (selectedTab) {
-                BusinessTab.MY_STORE -> BusinessMyStoreTab(
-                    business = business,
-                    products = products,
-                    reviews = reviews,
-                    ratingHistory = ratingHistory,
-                    onClearComments = { productId ->
-                        viewModel.clearProductCommentsKeepRating(productId)
-                        scope.launch { snackbarHostState.showSnackbar("Comentarios vaciados; valoración conservada") }
-                    }
-                )
-                BusinessTab.OFFERS -> BusinessOffersTab(
-                    business = business,
-                    offers = activeOffers,
-                    onPublishOrEditOffer = { id, title, desc ->
-                        viewModel.publishOrUpdateJobOffer(id, title, desc) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    if (id == null) "Oferta laboral publicada" else "Oferta actualizada"
-                                )
-                            }
-                        }
-                    },
-                    onCancelOffer = { offerId ->
-                        viewModel.cancelJobOffer(offerId)
-                        scope.launch { snackbarHostState.showSnackbar("Oferta cerrada y movida al historial") }
-                    }
-                )
-                BusinessTab.PRODUCTS -> BusinessProductsTab(
-                    products = products,
-                    onPublishOrUpdateProduct = { id, title, desc, price, cat, otherCat, unit, measure, imgs ->
-                        viewModel.publishOrUpdateProduct(
-                            productId = id,
-                            title = title,
-                            description = desc,
-                            priceText = price,
-                            category = cat,
-                            otherCategoryDetail = otherCat,
-                            measureUnit = unit,
-                            measureValue = measure,
-                            imagePaths = imgs
+            val scheduledAt = business?.deletionScheduledAt
+            if (scheduledAt != null) {
+                val daysLeft = (((scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L)
+                    .coerceAtLeast(1L)
+                Surface(
+                    color = AlertRed.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.4f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = AlertRed, modifier = Modifier.size(20.dp))
+                        Text(
+                            text = "Eliminación de cuenta en $daysLeft días",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = AlertRed,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = {
+                                viewModel.restoreOwnBusinessAccount { restored ->
+                                    if (restored) {
+                                        scope.launch { snackbarHostState.showSnackbar("Cuenta restablecida. No se eliminará.") }
+                                    } else {
+                                        onSwitchToWelcome()
+                                    }
+                                }
+                            },
+                            modifier = Modifier.testTag("banner_restore_account_button")
                         ) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    if (id == null) "Producto publicado en tu tienda" else "Producto actualizado"
-                                )
-                            }
+                            Text("Recuperar", fontWeight = FontWeight.Bold)
                         }
-                    },
-                    onDeleteProduct = { productId ->
-                        viewModel.deleteProduct(productId)
-                        scope.launch { snackbarHostState.showSnackbar("Producto eliminado") }
                     }
-                )
-                BusinessTab.HISTORY -> BusinessHistoryTab(
-                    cancelledOffers = cancelledOffers,
-                    onClearHistory = {
-                        viewModel.clearBusinessHistory()
-                        scope.launch { snackbarHostState.showSnackbar("Historial vaciado") }
-                    }
-                )
-                BusinessTab.NOTIFICATIONS -> BusinessNotificationsTab(
-                    notifications = notifications,
-                    onMarkRead = { viewModel.markNotificationRead(it) },
-                    onClearAll = {
-                        viewModel.clearBusinessNotifications()
-                        scope.launch { snackbarHostState.showSnackbar("Notificaciones vaciadas") }
-                    }
-                )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+            ) {
+                when (selectedTab) {
+                    BusinessTab.MY_STORE -> BusinessMyStoreTab(
+                        business = business,
+                        products = products,
+                        reviews = reviews,
+                        ratingHistory = ratingHistory,
+                        onClearComments = { productId ->
+                            viewModel.clearProductCommentsKeepRating(productId)
+                            scope.launch { snackbarHostState.showSnackbar("Comentarios vaciados; valoración conservada") }
+                        }
+                    )
+                    BusinessTab.OFFERS -> BusinessOffersTab(
+                        business = business,
+                        offers = activeOffers,
+                        onPublishOrEditOffer = { id, title, desc ->
+                            viewModel.publishOrUpdateJobOffer(id, title, desc) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (id == null) "Oferta laboral publicada" else "Oferta actualizada"
+                                    )
+                                }
+                            }
+                        },
+                        onCancelOffer = { offerId ->
+                            viewModel.cancelJobOffer(offerId)
+                            scope.launch { snackbarHostState.showSnackbar("Oferta cerrada y movida al historial") }
+                        }
+                    )
+                    BusinessTab.PRODUCTS -> BusinessProductsTab(
+                        products = products,
+                        onPublishOrUpdateProduct = { id, title, desc, price, cat, otherCat, unit, measure, imgs ->
+                            viewModel.publishOrUpdateProduct(
+                                productId = id,
+                                title = title,
+                                description = desc,
+                                priceText = price,
+                                category = cat,
+                                otherCategoryDetail = otherCat,
+                                measureUnit = unit,
+                                measureValue = measure,
+                                imagePaths = imgs
+                            ) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (id == null) "Producto publicado en tu tienda" else "Producto actualizado"
+                                    )
+                                }
+                            }
+                        },
+                        onDeleteProduct = { productId ->
+                            viewModel.deleteProduct(productId)
+                            scope.launch { snackbarHostState.showSnackbar("Producto eliminado") }
+                        }
+                    )
+                    BusinessTab.HISTORY -> BusinessHistoryTab(
+                        cancelledOffers = cancelledOffers,
+                        onClearHistory = {
+                            viewModel.clearBusinessHistory()
+                            scope.launch { snackbarHostState.showSnackbar("Historial vaciado") }
+                        }
+                    )
+                    BusinessTab.NOTIFICATIONS -> BusinessNotificationsTab(
+                        notifications = notifications,
+                        hasPendingAccountDeletion = business?.deletionScheduledAt != null,
+                        onRestoreAccount = {
+                            viewModel.restoreOwnBusinessAccount { restored ->
+                                if (restored) {
+                                    scope.launch { snackbarHostState.showSnackbar("Cuenta restablecida. No se eliminará.") }
+                                } else {
+                                    onSwitchToWelcome()
+                                }
+                            }
+                        },
+                        onMarkRead = { viewModel.markNotificationRead(it) },
+                        onClearAll = {
+                            viewModel.clearBusinessNotifications()
+                            scope.launch { snackbarHostState.showSnackbar("Notificaciones vaciadas") }
+                        }
+                    )
+                }
             }
         }
+
+        if (showDeletionFloatingNotice) {
+            AccountDeletionFloatingDialog(
+                onRecover = {
+                    viewModel.restoreOwnBusinessAccount { restored ->
+                        showDeletionFloatingNotice = false
+                        if (restored) {
+                            scope.launch { snackbarHostState.showSnackbar("Cuenta recuperada. No se eliminará.") }
+                        } else {
+                            onSwitchToWelcome()
+                        }
+                    }
+                },
+                onDismiss = { showDeletionFloatingNotice = false }
+            )
+        }
     }
+}
+
+@Composable
+private fun AccountDeletionFloatingDialog(
+    onRecover: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Filled.WarningAmber,
+                contentDescription = null,
+                tint = AlertRed
+            )
+        },
+        title = {
+            Text(
+                text = "Eliminación de cuenta",
+                fontWeight = FontWeight.Bold
+            )
+        },
+        text = {
+            Text(
+                text = CubaConectaRepository.ACCOUNT_DELETION_MESSAGE,
+                style = MaterialTheme.typography.bodyMedium
+            )
+        },
+        confirmButton = {
+            Button(
+                onClick = onRecover,
+                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                modifier = Modifier.testTag("floating_recover_account_button")
+            ) {
+                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Recuperar", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cerrar")
+            }
+        }
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -534,6 +700,8 @@ private fun BusinessHistoryTab(
 @Composable
 private fun BusinessNotificationsTab(
     notifications: List<AppNotificationEntity>,
+    hasPendingAccountDeletion: Boolean,
+    onRestoreAccount: () -> Unit,
     onMarkRead: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
@@ -600,19 +768,24 @@ private fun BusinessNotificationsTab(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(notifications, key = { it.id }) { notif ->
+                    val isAccountDeletionNotif = notif.referenceId == CubaConectaRepository.ACCOUNT_DELETION_REF
                     Card(
                         onClick = { onMarkRead(notif.id) },
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = if (notif.isRead) {
-                                MaterialTheme.colorScheme.surface
-                            } else {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            containerColor = when {
+                                isAccountDeletionNotif -> AlertRed.copy(alpha = 0.08f)
+                                notif.isRead -> MaterialTheme.colorScheme.surface
+                                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
                             }
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (notif.isRead) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                            when {
+                                isAccountDeletionNotif -> AlertRed
+                                notif.isRead -> MaterialTheme.colorScheme.outline
+                                else -> MaterialTheme.colorScheme.primary
+                            }
                         )
                     ) {
                         Column(
@@ -630,12 +803,13 @@ private fun BusinessNotificationsTab(
                                     text = notif.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
+                                    color = if (isAccountDeletionNotif) AlertRed else Color.Unspecified,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (!notif.isRead) {
                                     Surface(
                                         shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.secondary
+                                        color = if (isAccountDeletionNotif) AlertRed else MaterialTheme.colorScheme.secondary
                                     ) {
                                         Text(
                                             text = "Nueva",
@@ -650,6 +824,20 @@ private fun BusinessNotificationsTab(
                                 text = notif.message,
                                 style = MaterialTheme.typography.bodyMedium
                             )
+                            if (isAccountDeletionNotif && hasPendingAccountDeletion) {
+                                Button(
+                                    onClick = onRestoreAccount,
+                                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("notification_restore_account_button")
+                                ) {
+                                    Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("Restablecer cuenta", fontWeight = FontWeight.Bold)
+                                }
+                            }
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -692,6 +880,8 @@ private fun BusinessSettingsScreen(
         description: String,
         imagePath: String?
     ) -> Unit,
+    onRequestDeleteAccount: () -> Unit,
+    onRestoreAccount: () -> Unit,
     onSwitchEcosystem: () -> Unit
 ) {
     BackHandler(onBack = onBack)
@@ -979,6 +1169,67 @@ private fun BusinessSettingsScreen(
                     Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
                     Text("Volver a pantalla de bienvenida")
+                }
+
+                HorizontalDivider()
+
+                if (business.deletionScheduledAt != null) {
+                    val daysLeft = (((business.deletionScheduledAt - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L)
+                        .coerceAtLeast(1L)
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = AlertRed.copy(alpha = 0.08f)),
+                        border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = AlertRed)
+                                Text(
+                                    text = "Cuenta programada para eliminación ($daysLeft días restantes)",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = AlertRed
+                                )
+                            }
+                            Text(
+                                text = CubaConectaRepository.ACCOUNT_DELETION_MESSAGE,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                            Button(
+                                onClick = onRestoreAccount,
+                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("biz_settings_restore_account_button")
+                            ) {
+                                Icon(Icons.Filled.Restore, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Restablecer cuenta", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = onRequestDeleteAccount,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed),
+                        border = BorderStroke(1.dp, AlertRed),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("biz_delete_account_button")
+                    ) {
+                        Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Eliminar cuenta", fontWeight = FontWeight.Bold)
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

@@ -18,7 +18,9 @@ data class BusinessEntity(
     val description: String,
     val imagePath: String? = null,
     val connectionLink: String = "",
-    val updatedAt: Long = System.currentTimeMillis()
+    val updatedAt: Long = System.currentTimeMillis(),
+    val deletionScheduledAt: Long? = null,
+    val isDeleted: Boolean = false
 )
 
 @Entity(tableName = "followed_businesses")

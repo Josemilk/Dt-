@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -37,6 +38,10 @@ class CubaConectaViewModel(application: Application) : AndroidViewModel(applicat
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
     val allBusinesses: StateFlow<List<BusinessEntity>> = repo.observeAllBusinesses()
+        .map { list ->
+            val now = System.currentTimeMillis()
+            list.filter { !it.isDeleted && (it.deletionScheduledAt == null || it.deletionScheduledAt > now) }
+        }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val ownActiveOffers: StateFlow<List<JobOfferEntity>> = ownBusiness
@@ -333,6 +338,37 @@ class CubaConectaViewModel(application: Application) : AndroidViewModel(applicat
                 _isRefreshingMarketplace.value = false
                 onSuccess()
             }
+        }
+    }
+
+    fun checkExpiredAccountDeletions(onPurgedOwnBusiness: () -> Unit = {}) {
+        viewModelScope.launch {
+            val hadOwn = ownBusiness.value != null
+            repo.purgeExpiredBusinessDeletions()
+            if (hadOwn && ownBusiness.value == null) {
+                onPurgedOwnBusiness()
+            }
+        }
+    }
+
+    fun scheduleOwnBusinessDeletion(onScheduled: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.scheduleOwnBusinessDeletion()
+            onScheduled()
+        }
+    }
+
+    fun restoreOwnBusinessAccount(onRestored: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val ok = repo.restoreOwnBusinessAccount()
+            onRestored(ok)
+        }
+    }
+
+    fun deleteUserAccount(onDeleted: () -> Unit = {}) {
+        viewModelScope.launch {
+            repo.deleteUserAccount()
+            onDeleted()
         }
     }
 }

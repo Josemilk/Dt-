@@ -54,6 +54,7 @@ class CubaConectaRepository(
     init {
         mqttManager.setIncomingListener(this)
         appScope.launch(Dispatchers.IO) {
+            purgeExpiredBusinessDeletions()
             val own = businessDao.getOwnBusiness()
             mqttManager.updateOwnBusinessId(own?.id)
             val followedIds = followedBusinessDao.getFollowedBusinessIds()
@@ -65,6 +66,7 @@ class CubaConectaRepository(
     fun reconnectMqtt() = mqttManager.connectIfNeeded()
 
     suspend fun refreshMarketplaceData() {
+        purgeExpiredBusinessDeletions()
         val followedIds = followedBusinessDao.getFollowedBusinessIds()
         mqttManager.setFollowedBusinessIds(followedIds)
         mqttManager.refreshSubscriptions()
@@ -148,7 +150,9 @@ class CubaConectaRepository(
             description = description.trim(),
             imagePath = imagePath,
             connectionLink = link,
-            updatedAt = System.currentTimeMillis()
+            updatedAt = System.currentTimeMillis(),
+            deletionScheduledAt = existing?.deletionScheduledAt,
+            isDeleted = false
         )
         businessDao.upsertBusiness(entity)
         mqttManager.updateOwnBusinessId(entity.id)
@@ -184,23 +188,104 @@ class CubaConectaRepository(
 
         val thumb = ImageStorageHelper.encodeThumbnailBase64(entity.imagePath)
         mqttManager.publishBusinessProfile(
-            BusinessPayload(
-                id = entity.id,
-                name = entity.name,
-                province = entity.province,
-                municipality = entity.municipality,
-                address = entity.address,
-                latitude = entity.latitude,
-                longitude = entity.longitude,
-                phone = entity.phone,
-                category = entity.category,
-                description = entity.description,
-                imageBase64 = thumb,
-                connectionLink = entity.connectionLink,
-                updatedAt = entity.updatedAt
-            )
+            entity.toPayload(imageBase64 = thumb)
         )
         entity
+    }
+
+    suspend fun scheduleOwnBusinessDeletion(
+        nowMs: Long = System.currentTimeMillis()
+    ): Long? = withContext(Dispatchers.IO) {
+        val own = businessDao.getOwnBusiness() ?: return@withContext null
+        val scheduledAt = own.deletionScheduledAt ?: (nowMs + ACCOUNT_DELETION_GRACE_MS)
+        val updated = own.copy(
+            deletionScheduledAt = scheduledAt,
+            updatedAt = nowMs
+        )
+        businessDao.upsertBusiness(updated)
+
+        notificationDao.insertNotification(
+            AppNotificationEntity(
+                id = ACCOUNT_DELETION_NOTIF_ID,
+                ecosystem = ECOSYSTEM_BUSINESS,
+                title = "Eliminación de cuenta programada",
+                message = ACCOUNT_DELETION_MESSAGE,
+                businessName = updated.name,
+                offerTitle = "",
+                address = "",
+                latitude = null,
+                longitude = null,
+                phone = "",
+                referenceId = ACCOUNT_DELETION_REF,
+                isRead = false,
+                createdAt = nowMs
+            )
+        )
+        pushNotifier.showPushNotification(
+            "Eliminación de cuenta programada",
+            ACCOUNT_DELETION_MESSAGE
+        )
+
+        val thumb = ImageStorageHelper.encodeThumbnailBase64(updated.imagePath)
+        mqttManager.publishBusinessProfile(updated.toPayload(imageBase64 = thumb))
+        scheduledAt
+    }
+
+    suspend fun restoreOwnBusinessAccount(
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean = withContext(Dispatchers.IO) {
+        val own = businessDao.getOwnBusiness() ?: return@withContext false
+        if (own.deletionScheduledAt != null && nowMs >= own.deletionScheduledAt) {
+            purgeExpiredBusinessDeletions(nowMs)
+            return@withContext false
+        }
+        val restored = own.copy(
+            deletionScheduledAt = null,
+            isDeleted = false,
+            updatedAt = nowMs
+        )
+        businessDao.upsertBusiness(restored)
+        notificationDao.deleteNotificationById(ACCOUNT_DELETION_NOTIF_ID)
+        val thumb = ImageStorageHelper.encodeThumbnailBase64(restored.imagePath)
+        mqttManager.publishBusinessProfile(restored.toPayload(imageBase64 = thumb))
+        true
+    }
+
+    suspend fun purgeExpiredBusinessDeletions(
+        nowMs: Long = System.currentTimeMillis()
+    ): Int = withContext(Dispatchers.IO) {
+        val expired = businessDao.getExpiredScheduledBusinesses(nowMs)
+        expired.forEach { biz ->
+            if (biz.isOwnBusiness) {
+                mqttManager.publishBusinessProfile(
+                    biz.toPayload(imageBase64 = null, isDeletedOverride = true)
+                )
+                mqttManager.updateOwnBusinessId(null)
+                notificationDao.clearNotifications(ECOSYSTEM_BUSINESS)
+            }
+            deleteBusinessDataLocally(biz.id)
+        }
+        expired.size
+    }
+
+    private suspend fun deleteBusinessDataLocally(businessId: String) {
+        jobOfferDao.deleteOffersForBusiness(businessId)
+        productDao.deleteProductsForBusiness(businessId)
+        reviewDao.clearCommentsForBusiness(businessId)
+        ratingHistoryDao.clearHistoryForBusiness(businessId)
+        followedBusinessDao.unfollowBusiness(businessId)
+        alertSubDao.deleteSubscriptionForBusiness(businessId)
+        savedHistoryDao.deleteItemsForBusiness(businessId)
+        businessDao.deleteBusinessById(businessId)
+    }
+
+    suspend fun deleteUserAccount() = withContext(Dispatchers.IO) {
+        userProfileDao.deleteUserProfile()
+        alertSubDao.clearAll()
+        savedHistoryDao.clearAll()
+        followedBusinessDao.clearAll()
+        notificationDao.clearNotifications(ECOSYSTEM_USER)
+        mqttManager.setFollowedBusinessIds(emptyList())
     }
 
     suspend fun publishOrUpdateJobOffer(
@@ -546,6 +631,12 @@ class CubaConectaRepository(
         val own = businessDao.getOwnBusiness()
         if (own?.id == payload.id) return
 
+        val now = System.currentTimeMillis()
+        if (payload.isDeleted || (payload.deletionScheduledAt != null && payload.deletionScheduledAt <= now)) {
+            deleteBusinessDataLocally(payload.id)
+            return
+        }
+
         val existing = businessDao.getBusinessById(payload.id)
         val localImage = ImageStorageHelper.saveBase64Thumbnail(
             context,
@@ -569,7 +660,9 @@ class CubaConectaRepository(
                 description = payload.description,
                 imagePath = localImage,
                 connectionLink = link,
-                updatedAt = payload.updatedAt
+                updatedAt = payload.updatedAt,
+                deletionScheduledAt = payload.deletionScheduledAt,
+                isDeleted = false
             )
         )
     }
@@ -577,6 +670,10 @@ class CubaConectaRepository(
     override suspend fun onRemoteJobOffer(payload: JobOfferPayload) {
         val own = businessDao.getOwnBusiness()
         if (own?.id == payload.businessId) return
+        val biz = businessDao.getBusinessById(payload.businessId)
+        if (biz != null && (biz.isDeleted || (biz.deletionScheduledAt != null && biz.deletionScheduledAt <= System.currentTimeMillis()))) {
+            return
+        }
 
         val existing = jobOfferDao.getOfferById(payload.id)
         val entity = JobOfferEntity(
@@ -604,6 +701,10 @@ class CubaConectaRepository(
     override suspend fun onRemoteProduct(payload: ProductPayload) {
         val own = businessDao.getOwnBusiness()
         if (own?.id == payload.businessId) return
+        val biz = businessDao.getBusinessById(payload.businessId)
+        if (biz != null && (biz.isDeleted || (biz.deletionScheduledAt != null && biz.deletionScheduledAt <= System.currentTimeMillis()))) {
+            return
+        }
 
         val existing = productDao.getProductById(payload.id)
         val savedPaths = payload.imageBase64List.mapIndexedNotNull { idx, b64 ->
@@ -816,9 +917,36 @@ class CubaConectaRepository(
         cancelledAt = cancelledAt
     )
 
+    private fun BusinessEntity.toPayload(
+        imageBase64: String?,
+        isDeletedOverride: Boolean = isDeleted
+    ) = BusinessPayload(
+        id = id,
+        name = name,
+        province = province,
+        municipality = municipality,
+        address = address,
+        latitude = latitude,
+        longitude = longitude,
+        phone = phone,
+        category = category,
+        description = description,
+        imageBase64 = imageBase64,
+        connectionLink = connectionLink,
+        updatedAt = updatedAt,
+        deletionScheduledAt = deletionScheduledAt,
+        isDeleted = isDeletedOverride
+    )
+
     companion object {
         const val IMAGE_DELIMITER = "|||"
         const val ECOSYSTEM_BUSINESS = "BUSINESS"
         const val ECOSYSTEM_USER = "USER"
+        const val ACCOUNT_DELETION_GRACE_DAYS = 15L
+        const val ACCOUNT_DELETION_GRACE_MS = ACCOUNT_DELETION_GRACE_DAYS * 24L * 60L * 60L * 1000L
+        const val ACCOUNT_DELETION_REF = "account_deletion_pending"
+        const val ACCOUNT_DELETION_NOTIF_ID = "biz_account_deletion_warning"
+        const val ACCOUNT_DELETION_MESSAGE =
+            "Su cuenta será eliminada permanentemente dentro de 15 días. Si desea recuperar su cuenta, pulse recuperar."
     }
 }

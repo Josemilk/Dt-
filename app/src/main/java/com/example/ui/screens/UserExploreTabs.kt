@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -95,9 +96,11 @@ import com.example.ui.components.RatingStarsDisplay
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.formatDateTime
 import com.example.ui.theme.CobaltPrimary
+import com.example.ui.theme.DtoDeepRoyal
 import com.example.ui.theme.DtoElectricBlue
 import com.example.ui.theme.EmeraldTertiary
 import com.example.ui.theme.SuccessGreen
+import com.example.ui.theme.TenderYellowGreen
 import com.example.util.ExternalIntents
 import java.io.File
 
@@ -344,7 +347,9 @@ fun UserOffersTab(
                                 enabled = allBusinesses.isNotEmpty() && !allFollowed,
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = SuccessGreen,
-                                    contentColor = Color.White
+                                    contentColor = Color.White,
+                                    disabledContainerColor = SuccessGreen.copy(alpha = 0.72f),
+                                    disabledContentColor = Color.White
                                 ),
                                 shape = RoundedCornerShape(14.dp),
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -355,12 +360,14 @@ fun UserOffersTab(
                                 Icon(
                                     imageVector = Icons.Filled.DoneAll,
                                     contentDescription = null,
+                                    tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
                                 Spacer(Modifier.width(5.dp))
                                 Text(
                                     text = if (allFollowed) "Siguiendo" else "Seguir a todas",
                                     style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -469,17 +476,24 @@ fun UserOffersTab(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
+                                        val isDarkTheme = isSystemInDarkTheme()
                                         Box(
                                             modifier = Modifier
                                                 .size(42.dp)
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(accent.copy(alpha = 0.14f)),
+                                                .background(
+                                                    if (isDarkTheme) {
+                                                        TenderYellowGreen.copy(alpha = 0.16f)
+                                                    } else {
+                                                        DtoDeepRoyal
+                                                    }
+                                                ),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 imageVector = categoryIcon(cat),
                                                 contentDescription = null,
-                                                tint = accent,
+                                                tint = TenderYellowGreen,
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         }
@@ -1510,14 +1524,25 @@ fun UserInStoreTab(
                                     onClick = onFollowAllBusinesses,
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = SuccessGreen,
-                                        contentColor = Color.White
+                                        contentColor = Color.White,
+                                        disabledContainerColor = SuccessGreen.copy(alpha = 0.72f),
+                                        disabledContentColor = Color.White
                                     ),
                                     shape = RoundedCornerShape(14.dp),
                                     modifier = Modifier.testTag("in_store_follow_all_button")
                                 ) {
-                                    Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(
+                                        Icons.Filled.DoneAll,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Seguir a todas (${allBusinesses.size})", fontWeight = FontWeight.Bold)
+                                    Text(
+                                        "Seguir a todas (${allBusinesses.size})",
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Bold
+                                    )
                                 }
                             }
                         }

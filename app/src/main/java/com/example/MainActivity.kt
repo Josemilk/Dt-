@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,11 +47,18 @@ fun CubaConectaNavRoot(
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val mqttState by viewModel.mqttState.collectAsStateWithLifecycle()
 
+    LaunchedEffect(Unit) {
+        viewModel.checkExpiredAccountDeletions()
+    }
+
     NavHost(
         navController = navController,
         startDestination = ROUTE_WELCOME
     ) {
         composable(ROUTE_WELCOME) {
+            LaunchedEffect(Unit) {
+                viewModel.checkExpiredAccountDeletions()
+            }
             WelcomeScreen(
                 hasBusinessProfile = ownBusiness != null,
                 hasUserProfile = userProfile != null,
@@ -115,7 +123,9 @@ fun CubaConectaNavRoot(
             BusinessEcosystemScreen(
                 viewModel = viewModel,
                 onSwitchToWelcome = {
-                    navController.popBackStack(ROUTE_WELCOME, inclusive = false)
+                    if (!navController.popBackStack(ROUTE_WELCOME, inclusive = false)) {
+                        navController.navigate(ROUTE_WELCOME) { launchSingleTop = true }
+                    }
                 }
             )
         }
@@ -149,7 +159,9 @@ fun CubaConectaNavRoot(
             UserEcosystemScreen(
                 viewModel = viewModel,
                 onSwitchToWelcome = {
-                    navController.popBackStack(ROUTE_WELCOME, inclusive = false)
+                    if (!navController.popBackStack(ROUTE_WELCOME, inclusive = false)) {
+                        navController.navigate(ROUTE_WELCOME) { launchSingleTop = true }
+                    }
                 }
             )
         }

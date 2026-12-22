@@ -35,5 +35,6 @@ val DarkOutline = Color(0xFF254794)
 
 val StarGold = Color(0xFFFFB300)
 val SuccessGreen = Color(0xFF16A34A)
+val TenderYellowGreen = Color(0xFFB8EC2E)
 val AlertRed = Color(0xFFDC2626)
 val WhatsAppGreen = Color(0xFF25D366)

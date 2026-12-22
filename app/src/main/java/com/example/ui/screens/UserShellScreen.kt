@@ -37,6 +37,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Email
@@ -57,6 +58,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -110,7 +112,6 @@ import com.example.data.local.UserProfileEntity
 import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.ContactActionRow
 import com.example.ui.components.CubanPhoneField
-import com.example.ui.components.MqttStatusPill
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.TermsAndConditionsDialog
 import com.example.ui.components.extractEightCubanDigits
@@ -150,7 +151,6 @@ fun UserEcosystemScreen(
     val alertSubs by viewModel.jobAlertSubscriptions.collectAsStateWithLifecycle()
     val followedIds by viewModel.followedBusinessIds.collectAsStateWithLifecycle()
     val isRefreshing by viewModel.isRefreshingMarketplace.collectAsStateWithLifecycle()
-    val mqttState by viewModel.mqttState.collectAsStateWithLifecycle()
 
     var selectedTab by rememberSaveable { mutableStateOf(UserTab.OFFERS) }
     val tabHistory = remember { mutableStateListOf<UserTab>() }
@@ -168,6 +168,7 @@ fun UserEcosystemScreen(
     ) { }
 
     LaunchedEffect(Unit) {
+        viewModel.checkExpiredAccountDeletions()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val granted = ContextCompat.checkSelfPermission(
                 context, Manifest.permission.POST_NOTIFICATIONS
@@ -223,13 +224,6 @@ fun UserEcosystemScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                },
-                actions = {
-                    MqttStatusPill(
-                        state = mqttState,
-                        onRetry = { viewModel.reconnectMqtt() }
-                    )
-                    Spacer(Modifier.width(8.dp))
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.surface
@@ -405,6 +399,11 @@ fun UserEcosystemScreen(
                         viewModel.setJobAlertsEnabled(enabled)
                     },
                     onOpenAlertBusinessPicker = { showAlertSelectorScreen = true },
+                    onDeleteAccount = {
+                        viewModel.deleteUserAccount {
+                            onSwitchToWelcome()
+                        }
+                    },
                     onSwitchEcosystem = onSwitchToWelcome
                 )
             }
@@ -806,6 +805,7 @@ private fun UserSettingsTab(
     onSaveProfile: (name: String, province: String, municipality: String, phone: String, profession: String) -> Unit,
     onToggleAlerts: (Boolean) -> Unit,
     onOpenAlertBusinessPicker: () -> Unit,
+    onDeleteAccount: () -> Unit,
     onSwitchEcosystem: () -> Unit
 ) {
     val context = LocalContext.current
@@ -816,6 +816,7 @@ private fun UserSettingsTab(
     var profession by remember(profile) { mutableStateOf(profile?.profession.orEmpty()) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showTerms by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -1033,12 +1034,57 @@ private fun UserSettingsTab(
                 Text("Volver a pantalla de bienvenida")
             }
 
+            HorizontalDivider()
+
+            OutlinedButton(
+                onClick = { showDeleteConfirm = true },
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed),
+                border = BorderStroke(1.dp, AlertRed),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("user_delete_account_button")
+            ) {
+                Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Eliminar cuenta", fontWeight = FontWeight.Bold)
+            }
+
             Spacer(Modifier.height(16.dp))
         }
     }
 
     if (showTerms) {
         TermsAndConditionsDialog(onDismiss = { showTerms = false })
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Eliminar cuenta", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "¿Seguro que deseas eliminar tu cuenta? Se borrarán tus datos personales, empresas seguidas, alertas e historial guardado."
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteAccount()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = AlertRed),
+                    modifier = Modifier.testTag("confirm_user_delete_account_button")
+                ) {
+                    Text("Eliminar cuenta", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 }
 

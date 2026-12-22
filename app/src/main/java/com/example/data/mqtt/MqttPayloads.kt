@@ -16,7 +16,9 @@ data class BusinessPayload(
     val description: String,
     val imageBase64: String? = null,
     val connectionLink: String = "",
-    val updatedAt: Long
+    val updatedAt: Long,
+    val deletionScheduledAt: Long? = null,
+    val isDeleted: Boolean = false
 )
 
 @JsonClass(generateAdapter = true)
