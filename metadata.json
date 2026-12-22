@@ -1,0 +1,6 @@
+{
+  "name": "Dtó",
+  "description": "Conectamos talento con nuevas oportunidades. Ecosistema local para empresas, ofertas de empleo y tiendas en Cuba con SQLite y MQTT TLS.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Dtó</string>
+    <string name="welcome_heading">Bienvenido</string>
+    <string name="welcome_connector">a</string>
+    <string name="welcome_brand">Dtó</string>
+    <string name="welcome_tagline">Conectamos talento con\nnuevas oportunidades</string>
+    <string name="btn_business_ecosystem">Empresa o negocio</string>
+    <string name="btn_business_sub">Publica ofertas y encuentra talento</string>
+    <string name="btn_jobs_ecosystem">Trabajos y Ofertas</string>
+    <string name="btn_jobs_sub">Explora vacantes y postúlate</string>
+    <string name="welcome_footer">Tu futuro comienza aquí</string>
+    <string name="terms_title">Términos y condiciones de uso</string>
+    <string name="terms_body">Dtó almacena tu perfil, catálogo, ofertas, enlaces de conexión e historial de forma local en tu dispositivo mediante SQLite y sincroniza publicaciones, valoraciones y alertas en tiempo real a través de MQTT sobre TLS usando conexión de datos móviles o Wi-Fi.\n\n1. Responsabilidad de datos: Cada empresa gestiona desde su dispositivo la veracidad de sus ofertas laborales, productos, precios, ubicación y datos de contacto.\n2. Privacidad y ubicación: El acceso a la ubicación GPS se utiliza únicamente cuando decides compartir la ubicación de tu negocio para que los usuarios puedan abrirla en Google Maps.\n3. Comunicaciones: Las llamadas, mensajes SMS y chats de WhatsApp se inician mediante las aplicaciones nativas de tu teléfono bajo tu confirmación directa.\n4. Uso adecuado: No se permite publicar contenido fraudulento, ofensivo o engañoso en comentarios o catálogos.</string>
+</resources>

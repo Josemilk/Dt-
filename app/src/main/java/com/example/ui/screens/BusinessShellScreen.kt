@@ -1,0 +1,992 @@
+package com.example.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AddAPhoto
+import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ShoppingBag
+import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Work
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.ShoppingBag
+import androidx.compose.material.icons.outlined.Storefront
+import androidx.compose.material.icons.outlined.WorkOutline
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import coil.compose.AsyncImage
+import com.example.data.local.AppNotificationEntity
+import com.example.data.local.BusinessEntity
+import com.example.data.local.JobOfferEntity
+import com.example.ui.CubaConectaViewModel
+import com.example.ui.components.CategoryPickerField
+import com.example.ui.components.CubanPhoneField
+import com.example.ui.components.LocationShareCard
+import com.example.ui.components.MqttStatusPill
+import com.example.ui.components.ProvinceMunicipalitySelector
+import com.example.ui.components.TermsAndConditionsDialog
+import com.example.ui.components.extractEightCubanDigits
+import com.example.ui.components.formatCubanPhone
+import com.example.ui.components.formatDateTime
+import com.example.util.ExternalIntents
+import com.example.util.ImageStorageHelper
+import kotlinx.coroutines.launch
+import java.io.File
+
+enum class BusinessTab(val label: String) {
+    MY_STORE("Mi tienda"),
+    OFFERS("Ofertas"),
+    PRODUCTS("Productos"),
+    HISTORY("Historial"),
+    NOTIFICATIONS("Alertas")
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun BusinessEcosystemScreen(
+    viewModel: CubaConectaViewModel,
+    onSwitchToWelcome: () -> Unit
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val business by viewModel.ownBusiness.collectAsStateWithLifecycle()
+    val activeOffers by viewModel.ownActiveOffers.collectAsStateWithLifecycle()
+    val cancelledOffers by viewModel.ownCancelledOffers.collectAsStateWithLifecycle()
+    val products by viewModel.ownProducts.collectAsStateWithLifecycle()
+    val reviews by viewModel.ownBusinessReviews.collectAsStateWithLifecycle()
+    val ratingHistory by viewModel.ownStoreRatingHistory.collectAsStateWithLifecycle()
+    val notifications by viewModel.businessNotifications.collectAsStateWithLifecycle()
+    val unreadCount by viewModel.businessUnreadCount.collectAsStateWithLifecycle()
+    val mqttState by viewModel.mqttState.collectAsStateWithLifecycle()
+
+    // Default principal tab is Ofertas as requested
+    var selectedTab by rememberSaveable { mutableStateOf(BusinessTab.OFFERS) }
+    val tabHistory = remember { mutableStateListOf<BusinessTab>() }
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+
+    fun navigateToTab(target: BusinessTab) {
+        if (target != selectedTab) {
+            tabHistory.add(selectedTab)
+            selectedTab = target
+        }
+    }
+
+    // Request POST_NOTIFICATIONS on Android 13+ once on entry
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    if (showSettings && business != null) {
+        BusinessSettingsScreen(
+            business = business!!,
+            onBack = { showSettings = false },
+            onSaveChanges = { name, province, municipality, address, lat, lng, phone, cat, desc, img ->
+                viewModel.saveOwnBusiness(
+                    name = name,
+                    province = province,
+                    municipality = municipality,
+                    address = address,
+                    latitude = lat,
+                    longitude = lng,
+                    phone = phone,
+                    category = cat,
+                    description = desc,
+                    imagePath = img,
+                    onSaved = {
+                        showSettings = false
+                        scope.launch { snackbarHostState.showSnackbar("Datos de empresa actualizados") }
+                    }
+                )
+            },
+            onSwitchEcosystem = {
+                showSettings = false
+                onSwitchToWelcome()
+            }
+        )
+        return
+    }
+
+    BackHandler(enabled = tabHistory.isNotEmpty() || selectedTab != BusinessTab.OFFERS) {
+        if (tabHistory.isNotEmpty()) {
+            selectedTab = tabHistory.removeAt(tabHistory.lastIndex)
+        } else {
+            selectedTab = BusinessTab.OFFERS
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = business?.name ?: "Mi Empresa",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = selectedTab.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                actions = {
+                    MqttStatusPill(
+                        state = mqttState,
+                        onRetry = { viewModel.reconnectMqtt() }
+                    )
+                    IconButton(
+                        onClick = { showSettings = true },
+                        modifier = Modifier.testTag("business_settings_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Settings,
+                            contentDescription = "Ajustes de la empresa"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        bottomBar = {
+            NavigationBar(
+                containerColor = MaterialTheme.colorScheme.surface
+            ) {
+                NavigationBarItem(
+                    selected = selectedTab == BusinessTab.MY_STORE,
+                    onClick = { navigateToTab(BusinessTab.MY_STORE) },
+                    icon = {
+                        Icon(
+                            if (selectedTab == BusinessTab.MY_STORE) Icons.Filled.Storefront else Icons.Outlined.Storefront,
+                            contentDescription = "Mi tienda"
+                        )
+                    },
+                    label = { Text("Mi tienda", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("nav_biz_store")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == BusinessTab.OFFERS,
+                    onClick = { navigateToTab(BusinessTab.OFFERS) },
+                    icon = {
+                        Icon(
+                            if (selectedTab == BusinessTab.OFFERS) Icons.Filled.Work else Icons.Outlined.WorkOutline,
+                            contentDescription = "Ofertas"
+                        )
+                    },
+                    label = { Text("Ofertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("nav_biz_offers")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == BusinessTab.PRODUCTS,
+                    onClick = { navigateToTab(BusinessTab.PRODUCTS) },
+                    icon = {
+                        Icon(
+                            if (selectedTab == BusinessTab.PRODUCTS) Icons.Filled.ShoppingBag else Icons.Outlined.ShoppingBag,
+                            contentDescription = "Productos y servicios"
+                        )
+                    },
+                    label = { Text("Productos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("nav_biz_products")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == BusinessTab.HISTORY,
+                    onClick = { navigateToTab(BusinessTab.HISTORY) },
+                    icon = {
+                        Icon(
+                            if (selectedTab == BusinessTab.HISTORY) Icons.Filled.History else Icons.Outlined.History,
+                            contentDescription = "Historial"
+                        )
+                    },
+                    label = { Text("Historial", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("nav_biz_history")
+                )
+                NavigationBarItem(
+                    selected = selectedTab == BusinessTab.NOTIFICATIONS,
+                    onClick = { navigateToTab(BusinessTab.NOTIFICATIONS) },
+                    icon = {
+                        BadgedBox(
+                            badge = {
+                                if (unreadCount > 0) {
+                                    Badge { Text("$unreadCount") }
+                                }
+                            }
+                        ) {
+                            Icon(
+                                if (selectedTab == BusinessTab.NOTIFICATIONS) Icons.Filled.Notifications else Icons.Outlined.Notifications,
+                                contentDescription = "Notificaciones"
+                            )
+                        }
+                    },
+                    label = { Text("Alertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier.testTag("nav_biz_notifications")
+                )
+            }
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            when (selectedTab) {
+                BusinessTab.MY_STORE -> BusinessMyStoreTab(
+                    business = business,
+                    products = products,
+                    reviews = reviews,
+                    ratingHistory = ratingHistory,
+                    onClearComments = { productId ->
+                        viewModel.clearProductCommentsKeepRating(productId)
+                        scope.launch { snackbarHostState.showSnackbar("Comentarios vaciados; valoración conservada") }
+                    }
+                )
+                BusinessTab.OFFERS -> BusinessOffersTab(
+                    business = business,
+                    offers = activeOffers,
+                    onPublishOrEditOffer = { id, title, desc ->
+                        viewModel.publishOrUpdateJobOffer(id, title, desc) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (id == null) "Oferta laboral publicada" else "Oferta actualizada"
+                                )
+                            }
+                        }
+                    },
+                    onCancelOffer = { offerId ->
+                        viewModel.cancelJobOffer(offerId)
+                        scope.launch { snackbarHostState.showSnackbar("Oferta cerrada y movida al historial") }
+                    }
+                )
+                BusinessTab.PRODUCTS -> BusinessProductsTab(
+                    products = products,
+                    onPublishOrUpdateProduct = { id, title, desc, price, cat, otherCat, unit, measure, imgs ->
+                        viewModel.publishOrUpdateProduct(
+                            productId = id,
+                            title = title,
+                            description = desc,
+                            priceText = price,
+                            category = cat,
+                            otherCategoryDetail = otherCat,
+                            measureUnit = unit,
+                            measureValue = measure,
+                            imagePaths = imgs
+                        ) {
+                            scope.launch {
+                                snackbarHostState.showSnackbar(
+                                    if (id == null) "Producto publicado en tu tienda" else "Producto actualizado"
+                                )
+                            }
+                        }
+                    },
+                    onDeleteProduct = { productId ->
+                        viewModel.deleteProduct(productId)
+                        scope.launch { snackbarHostState.showSnackbar("Producto eliminado") }
+                    }
+                )
+                BusinessTab.HISTORY -> BusinessHistoryTab(
+                    cancelledOffers = cancelledOffers,
+                    onClearHistory = {
+                        viewModel.clearBusinessHistory()
+                        scope.launch { snackbarHostState.showSnackbar("Historial vaciado") }
+                    }
+                )
+                BusinessTab.NOTIFICATIONS -> BusinessNotificationsTab(
+                    notifications = notifications,
+                    onMarkRead = { viewModel.markNotificationRead(it) },
+                    onClearAll = {
+                        viewModel.clearBusinessNotifications()
+                        scope.launch { snackbarHostState.showSnackbar("Notificaciones vaciadas") }
+                    }
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BusinessHistoryTab(
+    cancelledOffers: List<JobOfferEntity>,
+    onClearHistory: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Ofertas cerradas (${cancelledOffers.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            if (cancelledOffers.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = onClearHistory,
+                    modifier = Modifier.testTag("clear_biz_history_button")
+                ) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Vaciar")
+                }
+            }
+        }
+
+        if (cancelledOffers.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.History,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = "Las ofertas canceladas por plaza ocupada aparecerán aquí.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(cancelledOffers, key = { it.id }) { offer ->
+                    Card(
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = offer.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                ) {
+                                    Text(
+                                        text = "Plaza ocupada",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.secondary,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Creada: ${formatDateTime(offer.createdAt)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            offer.cancelledAt?.let {
+                                Text(
+                                    text = "Cerrada: ${formatDateTime(it)}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "${offer.address} • Tel: ${offer.phone}",
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BusinessNotificationsTab(
+    notifications: List<AppNotificationEntity>,
+    onMarkRead: (String) -> Unit,
+    onClearAll: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = "Notificaciones (${notifications.size})",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.CenterVertically)
+            )
+            if (notifications.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = onClearAll,
+                    modifier = Modifier.testTag("clear_biz_notifications_button")
+                ) {
+                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Vaciar")
+                }
+            }
+        }
+
+        if (notifications.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(24.dp)
+                ) {
+                    Icon(
+                        Icons.Outlined.Notifications,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.outline,
+                        modifier = Modifier.size(56.dp)
+                    )
+                    Text(
+                        text = "No tienes notificaciones de valoraciones o comentarios.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                items(notifications, key = { it.id }) { notif ->
+                    Card(
+                        onClick = { onMarkRead(notif.id) },
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (notif.isRead) {
+                                MaterialTheme.colorScheme.surface
+                            } else {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                            }
+                        ),
+                        border = BorderStroke(
+                            1.dp,
+                            if (notif.isRead) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = notif.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (!notif.isRead) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.secondary
+                                    ) {
+                                        Text(
+                                            text = "Nueva",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color.White,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                        )
+                                    }
+                                }
+                            }
+                            Text(
+                                text = notif.message,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = formatDateTime(notif.createdAt),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                if (!notif.isRead) {
+                                    TextButton(onClick = { onMarkRead(notif.id) }) {
+                                        Text("Marcar leída")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BusinessSettingsScreen(
+    business: BusinessEntity,
+    onBack: () -> Unit,
+    onSaveChanges: (
+        name: String,
+        province: String,
+        municipality: String,
+        address: String,
+        latitude: Double?,
+        longitude: Double?,
+        phone: String,
+        category: String,
+        description: String,
+        imagePath: String?
+    ) -> Unit,
+    onSwitchEcosystem: () -> Unit
+) {
+    BackHandler(onBack = onBack)
+    val context = LocalContext.current
+
+    var imagePath by remember(business) { mutableStateOf(business.imagePath) }
+    var name by remember(business) { mutableStateOf(business.name) }
+    var province by remember(business) { mutableStateOf(business.province) }
+    var municipality by remember(business) { mutableStateOf(business.municipality) }
+    var address by remember(business) { mutableStateOf(business.address) }
+    var latitude by remember(business) { mutableStateOf(business.latitude) }
+    var longitude by remember(business) { mutableStateOf(business.longitude) }
+    var phoneDigits by remember(business) { mutableStateOf(extractEightCubanDigits(business.phone)) }
+    var category by remember(business) { mutableStateOf(business.category) }
+    var description by remember(business) { mutableStateOf(business.description) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
+    var showTerms by remember { mutableStateOf(false) }
+
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            ImageStorageHelper.copyUriToInternalStorage(context, uri)?.let { imagePath = it }
+        }
+    }
+
+    Scaffold(
+        contentWindowInsets = WindowInsets.safeDrawing,
+        topBar = {
+            TopAppBar(
+                title = { Text("Ajustes de Empresa") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                    }
+                }
+            )
+        }
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 600.dp)
+                    .align(Alignment.TopCenter)
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(16.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            photoPicker.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                            )
+                        }
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    ) {
+                        if (imagePath != null) {
+                            AsyncImage(
+                                model = File(imagePath!!),
+                                contentDescription = "Foto de la empresa",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(68.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(Icons.Filled.AddAPhoto, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Foto de la empresa", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text("Toca para cambiar la imagen", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it; errorMsg = null },
+                    label = { Text("Nombre de la Empresa o negocio") },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                ProvinceMunicipalitySelector(
+                    selectedProvince = province,
+                    selectedMunicipality = municipality,
+                    onProvinceSelected = { province = it },
+                    onMunicipalitySelected = { municipality = it }
+                )
+
+                OutlinedTextField(
+                    value = address,
+                    onValueChange = { address = it; errorMsg = null },
+                    label = { Text("Dirección") },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                LocationShareCard(
+                    businessName = name,
+                    address = address,
+                    latitude = latitude,
+                    longitude = longitude,
+                    onLocationCaptured = { lat, lng -> latitude = lat; longitude = lng }
+                )
+
+                CubanPhoneField(
+                    digits = phoneDigits,
+                    onDigitsChange = { phoneDigits = it; errorMsg = null },
+                    label = "Teléfono",
+                    isError = errorMsg != null && phoneDigits.length != 8,
+                    modifier = Modifier.testTag("biz_settings_phone_input")
+                )
+
+                CategoryPickerField(
+                    selectedCategory = category,
+                    onCategorySelected = { category = it }
+                )
+
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it; errorMsg = null },
+                    label = { Text("Descripción") },
+                    minLines = 3,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (business.connectionLink.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = "Enlace único de conexión MQTT TLS",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = business.connectionLink,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                if (errorMsg != null) {
+                    Text(
+                        text = errorMsg!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        when {
+                            name.isBlank() -> errorMsg = "Ingresa el nombre de la empresa o negocio."
+                            address.isBlank() -> errorMsg = "Ingresa la dirección."
+                            phoneDigits.length != 8 -> errorMsg = "Ingresa los 8 dígitos del teléfono después de +53."
+                            else -> onSaveChanges(
+                                name, province, municipality, address,
+                                latitude, longitude, formatCubanPhone(phoneDigits),
+                                category, description, imagePath
+                            )
+                        }
+                    },
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("save_business_settings_button")
+                ) {
+                    Text("Guardar cambios", fontWeight = FontWeight.Bold)
+                }
+
+                HorizontalDivider()
+
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Email,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Soporte técnico",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = ExternalIntents.SUPPORT_EMAIL,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = {
+                                ExternalIntents.openSupportEmail(
+                                    context = context,
+                                    ecosystemName = "Empresa o negocio",
+                                    senderName = name
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("biz_support_email_button")
+                        ) {
+                            Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text("Contactar soporte por correo")
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = { showTerms = true },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("biz_terms_button")
+                ) {
+                    Icon(Icons.Filled.Description, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Términos y condiciones de uso")
+                }
+
+                OutlinedButton(
+                    onClick = onSwitchEcosystem,
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("biz_switch_ecosystem_button")
+                ) {
+                    Icon(Icons.Filled.SwapHoriz, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Volver a pantalla de bienvenida")
+                }
+
+                Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+
+    if (showTerms) {
+        TermsAndConditionsDialog(onDismiss = { showTerms = false })
+    }
+}
