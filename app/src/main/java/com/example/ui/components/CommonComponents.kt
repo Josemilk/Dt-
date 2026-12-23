@@ -10,13 +10,19 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +31,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,7 +41,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.TrendingDown
 import androidx.compose.material.icons.automirrored.filled.TrendingFlat
 import androidx.compose.material.icons.automirrored.filled.TrendingUp
@@ -88,15 +94,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -116,7 +128,6 @@ import com.example.ui.theme.AlertRed
 import com.example.ui.theme.EmeraldTertiary
 import com.example.ui.theme.StarGold
 import com.example.ui.theme.SuccessGreen
-import com.example.ui.theme.WhatsAppGreen
 import com.example.util.ExternalIntents
 import com.google.android.gms.common.api.ResolvableApiException
 import com.google.android.gms.location.LocationRequest
@@ -351,6 +362,11 @@ fun CategoryPickerField(
                             } else {
                                 MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             },
+                            contentColor = if (isSelected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -530,14 +546,15 @@ fun LocationShareCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (latitude != null && longitude != null) {
-                EmeraldTertiary.copy(alpha = 0.08f)
+                Color(0xFF14533C).copy(alpha = 0.82f)
             } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-            }
+                Color(0xFF1D4CA3).copy(alpha = 0.78f)
+            },
+            contentColor = Color.White
         ),
         border = BorderStroke(
             1.dp,
-            if (latitude != null && longitude != null) EmeraldTertiary.copy(alpha = 0.4f) else MaterialTheme.colorScheme.outline
+            if (latitude != null && longitude != null) EmeraldTertiary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.30f)
         ),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -554,7 +571,7 @@ fun LocationShareCard(
                         .size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            if (latitude != null) EmeraldTertiary else MaterialTheme.colorScheme.primary
+                            if (latitude != null) EmeraldTertiary else Color(0xFF1976F3)
                         ),
                     contentAlignment = Alignment.Center
                 ) {
@@ -572,6 +589,7 @@ fun LocationShareCard(
                             "Registrar ubicación"
                         },
                         style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
@@ -581,7 +599,7 @@ fun LocationShareCard(
                             "Habilita el GPS para guardar el enlace de ubicación hacia Google Maps o tu app de navegación."
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color(0xFFE0ECFF)
                     )
                 }
             }
@@ -589,8 +607,8 @@ fun LocationShareCard(
             if (latitude != null && longitude != null) {
                 Surface(
                     shape = RoundedCornerShape(10.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.35f)),
+                    color = Color(0xFF0A245C),
+                    border = BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -601,7 +619,7 @@ fun LocationShareCard(
                             fallbackAddress = address
                         ),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Color(0xFF9CD0FF),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(10.dp)
@@ -614,7 +632,7 @@ fun LocationShareCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                FilledTonalButton(
+                Button(
                     onClick = {
                         val hasFine = ContextCompat.checkSelfPermission(
                             context, Manifest.permission.ACCESS_FINE_LOCATION
@@ -634,19 +652,31 @@ fun LocationShareCard(
                         }
                     },
                     enabled = !isFetching,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1976F3),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF1976F3).copy(alpha = 0.6f),
+                        disabledContentColor = Color.White
+                    ),
                     modifier = Modifier.testTag("share_location_button")
                 ) {
                     if (isFetching) {
                         CircularProgressIndicator(
                             modifier = Modifier.size(16.dp),
+                            color = Color.White,
                             strokeWidth = 2.dp
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Cargando GPS...")
+                        Text("Cargando GPS...", color = Color.White)
                     } else {
-                        Icon(Icons.Filled.MyLocation, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.MyLocation,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(6.dp))
-                        Text("Registrar ubicación")
+                        Text("Registrar ubicación", color = Color.White, fontWeight = FontWeight.SemiBold)
                     }
                 }
 
@@ -661,11 +691,13 @@ fun LocationShareCard(
                                 fallbackAddress = address
                             )
                         },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
                         modifier = Modifier.testTag("open_map_preview_button")
                     ) {
-                        Icon(Icons.Filled.Map, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Filled.Map, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("Ver ubicación")
+                        Text("Ver ubicación", color = Color.White)
                     }
                 }
             }
@@ -674,7 +706,7 @@ fun LocationShareCard(
                 Text(
                     text = statusMessage!!,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = Color(0xFFB8EC2E)
                 )
             }
         }
@@ -750,17 +782,19 @@ fun ContactActionRow(
         Surface(
             onClick = { ExternalIntents.openWhatsApp(context, phone, prefillMessage) },
             shape = CircleShape,
-            color = WhatsAppGreen.copy(alpha = 0.16f),
+            color = Color.Transparent,
             modifier = Modifier
                 .size(48.dp)
                 .testTag("contact_whatsapp_button")
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Chat,
+                Image(
+                    painter = painterResource(id = R.drawable.ic_whatsapp),
                     contentDescription = "Contactar por WhatsApp",
-                    tint = Color(0xFF128C7E),
-                    modifier = Modifier.size(22.dp)
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
                 )
             }
         }
@@ -801,7 +835,7 @@ fun RatingStarsDisplay(
             Icon(
                 imageVector = if (filled) Icons.Filled.Star else Icons.Outlined.StarOutline,
                 contentDescription = null,
-                tint = if (filled) StarGold else MaterialTheme.colorScheme.outline,
+                tint = if (filled) StarGold else Color.White.copy(alpha = 0.45f),
                 modifier = Modifier.size(16.dp)
             )
         }
@@ -809,7 +843,7 @@ fun RatingStarsDisplay(
         Text(
             text = if (ratingCount > 0) "${"%.1f".format(rating)} ($ratingCount)" else "Sin valorar",
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = Color(0xFFE0ECFF)
         )
     }
 }
@@ -863,17 +897,20 @@ fun StoreRatingTrendCard(
     }
 
     val (trendText, trendColor, trendIcon) = when {
-        totalReviews == 0 -> Triple("Sin valoraciones aún", MaterialTheme.colorScheme.onSurfaceVariant, Icons.AutoMirrored.Filled.TrendingFlat)
-        delta > 0.02f -> Triple("Subió +${"%.2f".format(delta)}", SuccessGreen, Icons.AutoMirrored.Filled.TrendingUp)
-        delta < -0.02f -> Triple("Bajó ${"%.2f".format(delta)}", AlertRed, Icons.AutoMirrored.Filled.TrendingDown)
-        else -> Triple("Valoración estable", MaterialTheme.colorScheme.primary, Icons.AutoMirrored.Filled.TrendingFlat)
+        totalReviews == 0 -> Triple("Sin valoraciones aún", Color(0xFFE0ECFF), Icons.AutoMirrored.Filled.TrendingFlat)
+        delta > 0.02f -> Triple("Subió +${"%.2f".format(delta)}", Color(0xFFB8EC2E), Icons.AutoMirrored.Filled.TrendingUp)
+        delta < -0.02f -> Triple("Bajó ${"%.2f".format(delta)}", Color(0xFFFF8A80), Icons.AutoMirrored.Filled.TrendingDown)
+        else -> Triple("Valoración estable", Color(0xFF9CD0FF), Icons.AutoMirrored.Filled.TrendingFlat)
     }
 
     Card(
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+            contentColor = Color.White
+        ),
+        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(
@@ -889,18 +926,19 @@ fun StoreRatingTrendCard(
                     Text(
                         text = "Valoración de tu tienda",
                         style = MaterialTheme.typography.titleMedium,
+                        color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "$totalReviews valoraciones acumuladas",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = Color(0xFFE0ECFF)
                     )
                 }
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = trendColor.copy(alpha = 0.12f)
+                    color = Color(0xFF0A245C).copy(alpha = 0.65f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -930,7 +968,7 @@ fun StoreRatingTrendCard(
                 Text(
                     text = if (totalReviews > 0) "${"%.1f".format(averageRating)}" else "0.0",
                     style = MaterialTheme.typography.displaySmall,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = Color.White,
                     fontWeight = FontWeight.Bold
                 )
                 Column(modifier = Modifier.padding(bottom = 6.dp)) {
@@ -938,23 +976,23 @@ fun StoreRatingTrendCard(
                 }
             }
 
-            val lineColor = MaterialTheme.colorScheme.primary
-            val fillStart = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-            val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+            val lineColor = Color(0xFFB8EC2E)
+            val fillStart = Color(0xFFB8EC2E).copy(alpha = 0.30f)
+            val gridColor = Color.White.copy(alpha = 0.22f)
 
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(110.dp)
                     .clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f))
+                    .background(Color(0xFF0B255E).copy(alpha = 0.60f))
                     .padding(12.dp)
             ) {
                 if (points.isEmpty()) {
                     Text(
                         text = "Aquí verás la gráfica cuando los usuarios valoren tus productos.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         modifier = Modifier.align(Alignment.Center)
                     )
                 } else {
@@ -1026,16 +1064,162 @@ fun StoreRatingTrendCard(
 }
 
 @Composable
+fun EcosystemBackground(
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(id = R.drawable.img_ecosystem_background),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize()
+        )
+        content()
+    }
+}
+
+@Composable
+fun CrystalGlassCard(
+    modifier: Modifier = Modifier,
+    cornerRadiusDp: Float = 20f,
+    fillHeight: Boolean = false,
+    borderBrush: Brush = Brush.linearGradient(
+        listOf(
+            Color.White.copy(alpha = 0.78f),
+            Color(0xFF9CD0FF).copy(alpha = 0.36f),
+            Color(0xFF5CA6FF).copy(alpha = 0.22f)
+        )
+    ),
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadiusDp.dp)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressProgress by animateFloatAsState(
+        targetValue = if (onClick != null && isPressed) 1f else 0f,
+        animationSpec = spring(
+            dampingRatio = 0.72f,
+            stiffness = 850f
+        ),
+        label = "crystal_card_press"
+    )
+
+    Box(
+        modifier = modifier
+            .padding(bottom = 9.dp)
+            .drawBehind {
+                val r = cornerRadiusDp.dp.toPx()
+                val farOffsetY = (8f - 5.5f * pressProgress).dp.toPx()
+                val midOffsetY = (5f - 3.5f * pressProgress).dp.toPx()
+                val edgeOffsetY = (2.8f - 2.3f * pressProgress).dp.toPx()
+                val shadowExpand = (2f - 1.5f * pressProgress).dp.toPx()
+
+                // Far ambient floating shadow
+                drawRoundRect(
+                    color = Color(0xFF000412).copy(alpha = 0.44f - 0.16f * pressProgress),
+                    topLeft = Offset(-shadowExpand, farOffsetY),
+                    size = Size(size.width + shadowExpand * 2f, size.height),
+                    cornerRadius = CornerRadius(r + shadowExpand, r + shadowExpand)
+                )
+                // Mid soft shadow
+                drawRoundRect(
+                    color = Color(0xFF00061C).copy(alpha = 0.54f - 0.12f * pressProgress),
+                    topLeft = Offset(0f, midOffsetY),
+                    size = Size(size.width, size.height),
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // 3D glass slab bottom thickness edge (compresses as keycap sinks)
+                drawRoundRect(
+                    color = Color(0xFF0A2E75).copy(alpha = 0.90f),
+                    topLeft = Offset(0f, edgeOffsetY + (4.5f * pressProgress).dp.toPx()),
+                    size = size,
+                    cornerRadius = CornerRadius(r, r)
+                )
+                // Subtle luminous edge highlight around the floating card
+                drawRoundRect(
+                    color = Color(0xFF72BAFF).copy(alpha = 0.20f * (1f - 0.6f * pressProgress)),
+                    topLeft = Offset(-1.dp.toPx(), -1.dp.toPx()),
+                    size = Size(size.width + 2.dp.toPx(), size.height + 2.dp.toPx()),
+                    cornerRadius = CornerRadius(r + 1.dp.toPx(), r + 1.dp.toPx())
+                )
+            }
+    ) {
+        val sizeMod = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
+        val keycapMotionMod = sizeMod.graphicsLayer {
+            translationY = (4.5f * pressProgress).dp.toPx()
+            val scale = 1f - 0.026f * pressProgress
+            scaleX = scale
+            scaleY = scale
+        }
+        val innerModifier = sizeMod
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color(0xFF66AEFF).copy(alpha = 0.46f - 0.06f * pressProgress),
+                        Color(0xFF3982F6).copy(alpha = 0.52f),
+                        Color(0xFF1F5AC9).copy(alpha = 0.60f + 0.08f * pressProgress)
+                    )
+                )
+            )
+            .background(
+                Brush.verticalGradient(
+                    0.0f to Color.White.copy(alpha = 0.26f * (1f - 0.55f * pressProgress)),
+                    0.45f to Color.White.copy(alpha = 0.06f * (1f - 0.5f * pressProgress)),
+                    1.0f to Color(0xFF061E54).copy(alpha = 0.18f * pressProgress)
+                )
+            )
+
+        if (onClick != null) {
+            Surface(
+                onClick = onClick,
+                interactionSource = interactionSource,
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = Color.White,
+                border = BorderStroke(1.3.dp, borderBrush),
+                modifier = keycapMotionMod
+            ) {
+                Box(modifier = innerModifier, content = content)
+            }
+        } else {
+            Surface(
+                shape = shape,
+                color = Color.Transparent,
+                contentColor = Color.White,
+                border = BorderStroke(1.3.dp, borderBrush),
+                modifier = keycapMotionMod
+            ) {
+                Box(modifier = innerModifier, content = content)
+            }
+        }
+    }
+}
+
+@Composable
 fun TermsAndConditionsDialog(onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.terms_title)) },
-        text = {
+        title = {
             Text(
-                text = stringResource(R.string.terms_body),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.verticalScroll(rememberScrollState())
+                text = stringResource(R.string.terms_title),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
             )
+        },
+        text = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 420.dp)
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = stringResource(R.string.terms_body),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
         },
         confirmButton = {
             Button(onClick = onDismiss) {

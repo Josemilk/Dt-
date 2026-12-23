@@ -5,7 +5,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -39,10 +38,8 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
@@ -54,14 +51,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -74,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -91,42 +92,58 @@ import com.example.data.local.JobOfferEntity
 import com.example.data.local.ProductEntity
 import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.ContactActionRow
+import com.example.ui.components.CrystalGlassCard
 import com.example.ui.components.InteractiveStarRatingBar
 import com.example.ui.components.RatingStarsDisplay
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.formatDateTime
 import com.example.ui.theme.CobaltPrimary
-import com.example.ui.theme.DtoDeepRoyal
 import com.example.ui.theme.DtoElectricBlue
+import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TenderYellowGreen
 import com.example.util.ExternalIntents
 import java.io.File
 
+private enum class BusinessDetailFilter {
+    ALL, OFFERS, STORE
+}
+
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
 fun UserOffersTab(
+    viewModel: CubaConectaViewModel,
     allBusinesses: List<BusinessEntity>,
     allOffers: List<JobOfferEntity>,
+    allProducts: List<ProductEntity>,
     followedBusinessIds: Set<String>,
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onFollowBusiness: (BusinessEntity) -> Unit,
     onUnfollowBusiness: (BusinessEntity) -> Unit,
-    onFollowAllBusinesses: () -> Unit,
-    onSaveOfferToHistory: (JobOfferEntity) -> Unit
+    onSaveOfferToHistory: (JobOfferEntity) -> Unit,
+    onSaveProductToHistory: (ProductEntity) -> Unit,
+    onReviewSubmitted: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf<String?>(null) }
-    var selectedBusinessForOffers by remember { mutableStateOf<BusinessEntity?>(null) }
-    var expandedCardBusinessId by remember { mutableStateOf<String?>(null) }
+    var selectedBusinessId by remember { mutableStateOf<String?>(null) }
+    var selectedProductId by remember { mutableStateOf<String?>(null) }
+    var detailFilter by remember { mutableStateOf(BusinessDetailFilter.ALL) }
 
-    BackHandler(enabled = selectedBusinessForOffers != null || selectedCategory != null) {
-        if (selectedBusinessForOffers != null) {
-            selectedBusinessForOffers = null
-        } else {
-            selectedCategory = null
+    val selectedBusiness = remember(allBusinesses, selectedBusinessId) {
+        allBusinesses.firstOrNull { it.id == selectedBusinessId }
+    }
+    val selectedProduct = remember(allProducts, selectedProductId) {
+        allProducts.firstOrNull { it.id == selectedProductId }
+    }
+
+    BackHandler(enabled = selectedProduct != null || selectedBusiness != null || selectedCategory != null) {
+        when {
+            selectedProduct != null -> selectedProductId = null
+            selectedBusiness != null -> selectedBusinessId = null
+            else -> selectedCategory = null
         }
     }
 
@@ -138,36 +155,54 @@ fun UserOffersTab(
             .testTag("user_offers_pull_refresh")
     ) {
         when {
-        selectedBusinessForOffers != null -> {
-            val biz = selectedBusinessForOffers!!
+        selectedProduct != null -> {
+            ProductDetailScreen(
+                viewModel = viewModel,
+                product = selectedProduct,
+                business = allBusinesses.firstOrNull { it.id == selectedProduct.businessId },
+                onBack = { selectedProductId = null },
+                onSaveProductToHistory = onSaveProductToHistory,
+                onReviewSubmitted = onReviewSubmitted
+            )
+        }
+
+        selectedBusiness != null -> {
+            val biz = selectedBusiness
             val bizOffers = remember(allOffers, biz.id) {
                 allOffers.filter { it.businessId == biz.id }
+            }
+            val bizProducts = remember(allProducts, biz.id) {
+                allProducts.filter { it.businessId == biz.id }
             }
             val isFollowed = biz.id in followedBusinessIds
 
             Column(modifier = Modifier.fillMaxSize()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
+                    color = DtoMidnightNavy.copy(alpha = 0.78f),
+                    contentColor = Color.White,
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        IconButton(onClick = { selectedBusinessForOffers = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
+                        IconButton(onClick = { selectedBusinessId = null }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver", tint = Color.White)
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = biz.name,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
                                 text = "${biz.municipality}, ${biz.province}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFFE0ECFF)
                             )
                         }
                         Button(
@@ -175,66 +210,337 @@ fun UserOffersTab(
                                 if (isFollowed) onUnfollowBusiness(biz) else onFollowBusiness(biz)
                             },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.16f) else SuccessGreen,
-                                contentColor = if (isFollowed) SuccessGreen else Color.White
+                                containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.24f) else SuccessGreen,
+                                contentColor = Color.White
                             ),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.padding(end = 6.dp)
+                            modifier = Modifier
+                                .padding(end = 6.dp)
+                                .testTag("follow_business_button_${biz.id}")
                         ) {
-                            Text(if (isFollowed) "Siguiendo ✓" else "Seguir", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = if (isFollowed) "Siguiendo ✓" else "Seguir",
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
                 }
 
-                if (bizOffers.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Esta empresa no tiene ofertas activas ahora.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(bizOffers, key = { it.id }) { offer ->
-                            OfferDetailCard(
-                                offer = offer,
-                                onOpenMap = {
-                                    ExternalIntents.openGoogleMaps(
-                                        context = context,
-                                        latitude = offer.latitude,
-                                        longitude = offer.longitude,
-                                        label = offer.businessName,
-                                        fallbackAddress = offer.address
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Business info header card
+                    item {
+                        CrystalGlassCard(
+                            cornerRadiusDp = 20f,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(14.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    if (!biz.imagePath.isNullOrBlank()) {
+                                        AsyncImage(
+                                            model = File(biz.imagePath),
+                                            contentDescription = biz.name,
+                                            contentScale = ContentScale.Crop,
+                                            modifier = Modifier
+                                                .size(60.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(60.dp)
+                                                .clip(RoundedCornerShape(14.dp))
+                                                .background(DtoMidnightNavy.copy(alpha = 0.45f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.Business,
+                                                contentDescription = null,
+                                                tint = Color.White
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = biz.name,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = biz.category,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = TenderYellowGreen,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "${biz.municipality}, ${biz.province}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFE0ECFF)
+                                        )
+                                    }
+                                }
+
+                                if (biz.description.isNotBlank()) {
+                                    Text(
+                                        text = biz.description,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White
                                     )
-                                },
-                                onSaveOfferToHistory = { onSaveOfferToHistory(offer) }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        text = "Dirección: ${biz.address}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color(0xFFE0ECFF),
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Surface(
+                                        onClick = {
+                                            ExternalIntents.openGoogleMaps(
+                                                context = context,
+                                                latitude = biz.latitude,
+                                                longitude = biz.longitude,
+                                                label = biz.name,
+                                                fallbackAddress = "${biz.address}, ${biz.municipality}, ${biz.province}"
+                                            )
+                                        },
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = DtoMidnightNavy.copy(alpha = 0.65f)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Filled.LocationOn,
+                                                contentDescription = "Ver ubicación",
+                                                tint = TenderYellowGreen,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                            Text(
+                                                text = "Ver ubicación",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TenderYellowGreen,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Tel: ${biz.phone}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.White,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    ContactActionRow(
+                                        phone = biz.phone,
+                                        prefillMessage = "Hola ${biz.name}, vi su negocio en Dtó."
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Filter chips: Todo / Ofertas / Tienda
+                    item {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilterChip(
+                                selected = detailFilter == BusinessDetailFilter.ALL,
+                                onClick = { detailFilter = BusinessDetailFilter.ALL },
+                                label = { Text("Todo", fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF1976F3),
+                                    selectedLabelColor = Color.White,
+                                    containerColor = DtoMidnightNavy.copy(alpha = 0.65f),
+                                    labelColor = Color(0xFFE0ECFF)
+                                )
+                            )
+                            FilterChip(
+                                selected = detailFilter == BusinessDetailFilter.OFFERS,
+                                onClick = { detailFilter = BusinessDetailFilter.OFFERS },
+                                label = { Text("Ofertas (${bizOffers.size})", fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF1976F3),
+                                    selectedLabelColor = Color.White,
+                                    containerColor = DtoMidnightNavy.copy(alpha = 0.65f),
+                                    labelColor = Color(0xFFE0ECFF)
+                                )
+                            )
+                            FilterChip(
+                                selected = detailFilter == BusinessDetailFilter.STORE,
+                                onClick = { detailFilter = BusinessDetailFilter.STORE },
+                                label = { Text("En tienda (${bizProducts.size})", fontWeight = FontWeight.SemiBold) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Color(0xFF1976F3),
+                                    selectedLabelColor = Color.White,
+                                    containerColor = DtoMidnightNavy.copy(alpha = 0.65f),
+                                    labelColor = Color(0xFFE0ECFF)
+                                )
                             )
                         }
                     }
+
+                    if (detailFilter == BusinessDetailFilter.ALL || detailFilter == BusinessDetailFilter.OFFERS) {
+                        item {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.WorkOutline,
+                                    contentDescription = null,
+                                    tint = TenderYellowGreen,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Ofertas de trabajo (${bizOffers.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (bizOffers.isEmpty()) {
+                            item {
+                                CrystalGlassCard(
+                                    cornerRadiusDp = 16f,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Esta empresa no tiene ofertas de trabajo activas ahora.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xFFE0ECFF),
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            items(bizOffers, key = { "offer_${it.id}" }) { offer ->
+                                OfferDetailCard(
+                                    offer = offer,
+                                    onOpenMap = {
+                                        ExternalIntents.openGoogleMaps(
+                                            context = context,
+                                            latitude = offer.latitude,
+                                            longitude = offer.longitude,
+                                            label = offer.businessName,
+                                            fallbackAddress = offer.address
+                                        )
+                                    },
+                                    onSaveOfferToHistory = { onSaveOfferToHistory(offer) }
+                                )
+                            }
+                        }
+                    }
+
+                    if (detailFilter == BusinessDetailFilter.ALL || detailFilter == BusinessDetailFilter.STORE) {
+                        item {
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Storefront,
+                                    contentDescription = null,
+                                    tint = TenderYellowGreen,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = "Lo que ofrece en tienda (${bizProducts.size})",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        if (bizProducts.isEmpty()) {
+                            item {
+                                CrystalGlassCard(
+                                    cornerRadiusDp = 16f,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = "Esta empresa aún no ha publicado productos en su tienda.",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color(0xFFE0ECFF),
+                                        modifier = Modifier.padding(16.dp)
+                                    )
+                                }
+                            }
+                        } else {
+                            val productRows = bizProducts.chunked(2)
+                            items(productRows) { rowProducts ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(IntrinsicSize.Max),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    rowProducts.forEach { product ->
+                                        StoreProductGridCard(
+                                            product = product,
+                                            onClick = { selectedProductId = product.id },
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .fillMaxHeight()
+                                                .testTag("biz_store_product_card_${product.id}")
+                                        )
+                                    }
+                                    if (rowProducts.size == 1) {
+                                        Spacer(Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item { Spacer(Modifier.height(16.dp)) }
                 }
             }
         }
 
         selectedCategory != null -> {
             val cat = selectedCategory!!
-            val businessesInCat = remember(allBusinesses, allOffers, cat) {
-                allBusinesses.filter { biz ->
-                    biz.category == cat && allOffers.any { it.businessId == biz.id }
-                }
+            val businessesInCat = remember(allBusinesses, cat) {
+                allBusinesses.filter { it.category == cat }
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
+                    color = DtoMidnightNavy.copy(alpha = 0.78f),
+                    contentColor = Color.White,
+                    tonalElevation = 0.dp,
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -242,18 +548,22 @@ fun UserOffersTab(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         IconButton(onClick = { selectedCategory = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver a categorías")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver a categorías", tint = Color.White)
                         }
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = cat,
                                 style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${businessesInCat.size} negocios con plazas",
+                                text = "${businessesInCat.size} ${if (businessesInCat.size == 1) "empresa registrada" else "empresas registradas"}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = TenderYellowGreen,
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
@@ -263,16 +573,42 @@ fun UserOffersTab(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
+                            .verticalScroll(rememberScrollState())
+                            .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            text = "No hay negocios ofertando plazas en esta categoría aún.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.padding(24.dp)
-                        )
+                        CrystalGlassCard(
+                            cornerRadiusDp = 20f,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(22.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = categoryIcon(cat),
+                                    contentDescription = null,
+                                    tint = TenderYellowGreen,
+                                    modifier = Modifier.size(44.dp)
+                                )
+                                Text(
+                                    text = "No hay empresas registradas en esta categoría aún.",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = "Cuando una empresa o negocio se registre en $cat aparecerá aquí.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFE0ECFF),
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                        }
                     }
                 } else {
                     LazyColumn(
@@ -280,18 +616,20 @@ fun UserOffersTab(
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(businessesInCat, key = { it.id }) { biz ->
-                            BusinessPresentationCard(
+                            val offerCount = allOffers.count { it.businessId == biz.id }
+                            val productCount = allProducts.count { it.businessId == biz.id }
+                            CategoryBusinessCard(
                                 business = biz,
-                                offerCount = allOffers.count { it.businessId == biz.id },
+                                offerCount = offerCount,
+                                productCount = productCount,
                                 isFollowed = biz.id in followedBusinessIds,
-                                isExpanded = expandedCardBusinessId == biz.id,
-                                onToggleExpand = {
-                                    expandedCardBusinessId = if (expandedCardBusinessId == biz.id) null else biz.id
+                                onOpenBusiness = {
+                                    detailFilter = BusinessDetailFilter.ALL
+                                    selectedBusinessId = biz.id
                                 },
                                 onFollowToggle = {
                                     if (biz.id in followedBusinessIds) onUnfollowBusiness(biz) else onFollowBusiness(biz)
-                                },
-                                onViewOffers = { selectedBusinessForOffers = biz }
+                                }
                             )
                         }
                     }
@@ -300,8 +638,7 @@ fun UserOffersTab(
         }
 
         else -> {
-            // Main screen of User Ecosystem: Registered Businesses (with Seguir a todas + expandable cards + green Seguir button) + Categories grid
-            val allFollowed = allBusinesses.isNotEmpty() && allBusinesses.all { it.id in followedBusinessIds }
+            // Main screen of User Ecosystem: Category cards only (registered businesses appear inside each category)
             val tileColors = listOf(
                 CobaltPrimary,
                 DtoElectricBlue,
@@ -317,126 +654,32 @@ fun UserOffersTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item {
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                    CrystalGlassCard(
+                        cornerRadiusDp = 20f,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        FlowRow(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Column(modifier = Modifier.padding(end = 8.dp)) {
-                                Text(
-                                    text = "Empresas registradas (${allBusinesses.size})",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Toca una empresa para ver detalles y pulsar Seguir.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Button(
-                                onClick = onFollowAllBusinesses,
-                                enabled = allBusinesses.isNotEmpty() && !allFollowed,
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = SuccessGreen,
-                                    contentColor = Color.White,
-                                    disabledContainerColor = SuccessGreen.copy(alpha = 0.72f),
-                                    disabledContentColor = Color.White
-                                ),
-                                shape = RoundedCornerShape(14.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                                modifier = Modifier
-                                    .align(Alignment.CenterVertically)
-                                    .testTag("follow_all_businesses_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.DoneAll,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(Modifier.width(5.dp))
-                                Text(
-                                    text = if (allFollowed) "Siguiendo" else "Seguir a todas",
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            Text(
+                                text = "Explora por categoría",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Toca una categoría para ver las empresas registradas, sus ofertas de trabajo y su tienda.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFEAF3FF)
+                            )
                         }
                     }
                 }
 
-                if (allBusinesses.isEmpty()) {
-                    item {
-                        Card(
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.Storefront,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.outline,
-                                    modifier = Modifier.size(44.dp)
-                                )
-                                Text(
-                                    text = "Aún no hay empresas descubiertas",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = "Cuando una empresa se registre y publique por MQTT TLS aparecerá aquí con su enlace único.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    textAlign = TextAlign.Center
-                                )
-                            }
-                        }
-                    }
-                } else {
-                    items(allBusinesses, key = { it.id }) { biz ->
-                        BusinessPresentationCard(
-                            business = biz,
-                            offerCount = allOffers.count { it.businessId == biz.id },
-                            isFollowed = biz.id in followedBusinessIds,
-                            isExpanded = expandedCardBusinessId == biz.id,
-                            onToggleExpand = {
-                                expandedCardBusinessId = if (expandedCardBusinessId == biz.id) null else biz.id
-                            },
-                            onFollowToggle = {
-                                if (biz.id in followedBusinessIds) onUnfollowBusiness(biz) else onFollowBusiness(biz)
-                            },
-                            onViewOffers = { selectedBusinessForOffers = biz }
-                        )
-                    }
-                }
-
-                item {
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = "Explora ofertas por categoría",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                // 2-column grid of rounded square category tiles that expand vertically if font scale is large
+                // 2-column grid of rounded square category tiles with floating glass-blue depth
                 val chunkedCategories = AppCategories.businessCategories.chunked(2)
                 items(chunkedCategories) { rowCategories ->
                     Row(
@@ -448,20 +691,16 @@ fun UserOffersTab(
                         rowCategories.forEach { cat ->
                             val idx = AppCategories.businessCategories.indexOf(cat)
                             val accent = tileColors[idx % tileColors.size]
-                            val activeBizCount = allBusinesses.count { biz ->
-                                biz.category == cat && allOffers.any { it.businessId == biz.id }
-                            }
+                            val registeredBizCount = allBusinesses.count { it.category == cat }
 
-                            Surface(
+                            CrystalGlassCard(
                                 onClick = { selectedCategory = cat },
-                                shape = RoundedCornerShape(22.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                shadowElevation = 2.dp,
+                                cornerRadiusDp = 22f,
+                                fillHeight = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .defaultMinSize(minHeight = 118.dp)
+                                    .defaultMinSize(minHeight = 132.dp)
                                     .testTag("category_tile_$idx")
                             ) {
                                 Column(
@@ -476,18 +715,11 @@ fun UserOffersTab(
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        val isDarkTheme = isSystemInDarkTheme()
                                         Box(
                                             modifier = Modifier
                                                 .size(42.dp)
                                                 .clip(RoundedCornerShape(14.dp))
-                                                .background(
-                                                    if (isDarkTheme) {
-                                                        TenderYellowGreen.copy(alpha = 0.16f)
-                                                    } else {
-                                                        DtoDeepRoyal
-                                                    }
-                                                ),
+                                                .background(DtoMidnightNavy.copy(alpha = 0.55f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
@@ -497,13 +729,13 @@ fun UserOffersTab(
                                                 modifier = Modifier.size(22.dp)
                                             )
                                         }
-                                        if (activeBizCount > 0) {
+                                        if (registeredBizCount > 0) {
                                             Surface(
                                                 shape = CircleShape,
                                                 color = accent
                                             ) {
                                                 Text(
-                                                    text = "$activeBizCount",
+                                                    text = "$registeredBizCount",
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = Color.White,
                                                     fontWeight = FontWeight.Bold,
@@ -515,11 +747,24 @@ fun UserOffersTab(
 
                                     Spacer(Modifier.height(10.dp))
 
-                                    Text(
-                                        text = cat,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            text = cat,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = Color.White,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = if (registeredBizCount == 1) {
+                                                "1 empresa registrada"
+                                            } else {
+                                                "$registeredBizCount empresas registradas"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (registeredBizCount > 0) TenderYellowGreen else Color(0xFFC5DCFF),
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -538,29 +783,31 @@ fun UserOffersTab(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BusinessPresentationCard(
+private fun CategoryBusinessCard(
     business: BusinessEntity,
     offerCount: Int,
+    productCount: Int,
     isFollowed: Boolean,
-    isExpanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onFollowToggle: () -> Unit,
-    onViewOffers: () -> Unit
+    onOpenBusiness: () -> Unit,
+    onFollowToggle: () -> Unit
 ) {
-    val context = LocalContext.current
-
-    Card(
-        onClick = onToggleExpand,
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(
-            1.dp,
-            if (isFollowed) SuccessGreen.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 4.dp else 1.dp),
+    CrystalGlassCard(
+        onClick = onOpenBusiness,
+        cornerRadiusDp = 20f,
+        borderBrush = if (isFollowed) {
+            Brush.linearGradient(listOf(SuccessGreen.copy(alpha = 0.90f), SuccessGreen.copy(alpha = 0.45f)))
+        } else {
+            Brush.linearGradient(
+                listOf(
+                    Color.White.copy(alpha = 0.78f),
+                    Color(0xFF9CD0FF).copy(alpha = 0.36f),
+                    Color(0xFF5CA6FF).copy(alpha = 0.22f)
+                )
+            )
+        },
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("business_presentation_card_${business.id}")
+            .testTag("category_business_card_${business.id}")
     ) {
         Column(
             modifier = Modifier
@@ -587,10 +834,14 @@ private fun BusinessPresentationCard(
                         modifier = Modifier
                             .size(58.dp)
                             .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .background(DtoMidnightNavy.copy(alpha = 0.45f)),
                         contentAlignment = Alignment.Center
                     ) {
-                        Icon(Icons.Filled.Business, contentDescription = null, tint = CobaltPrimary)
+                        Icon(
+                            Icons.Filled.Business,
+                            contentDescription = null,
+                            tint = Color.White
+                        )
                     }
                 }
 
@@ -602,6 +853,7 @@ private fun BusinessPresentationCard(
                         Text(
                             text = business.name,
                             style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
                             fontWeight = FontWeight.Bold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -617,214 +869,87 @@ private fun BusinessPresentationCard(
                         }
                     }
                     Text(
-                        text = business.category,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
                         text = "${business.municipality}, ${business.province}",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color(0xFFE0ECFF)
                     )
-                }
-
-                Icon(
-                    imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (isExpanded) "Ocultar detalles" else "Ver detalles"
-                )
-            }
-
-            AnimatedVisibility(visible = isExpanded) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(top = 2.dp)
-                ) {
-                    HorizontalDivider()
-
                     if (business.description.isNotBlank()) {
                         Text(
                             text = business.description,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFFC5DCFF),
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                Icon(
+                    imageVector = Icons.Filled.ChevronRight,
+                    contentDescription = "Ver ofertas y tienda",
+                    tint = Color.White
+                )
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.align(Alignment.CenterVertically)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DtoMidnightNavy.copy(alpha = 0.62f)
                     ) {
                         Text(
-                            text = "Dirección: ${business.address}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
+                            text = "$offerCount ${if (offerCount == 1) "oferta" else "ofertas"}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TenderYellowGreen,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
                         )
-                        Surface(
-                            onClick = {
-                                ExternalIntents.openGoogleMaps(
-                                    context = context,
-                                    latitude = business.latitude,
-                                    longitude = business.longitude,
-                                    label = business.name,
-                                    fallbackAddress = "${business.address}, ${business.municipality}, ${business.province}"
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.LocationOn,
-                                    contentDescription = "Ver ubicación",
-                                    tint = CobaltPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Ver ubicación",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = CobaltPrimary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
                     }
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = DtoMidnightNavy.copy(alpha = 0.62f)
+                    ) {
+                        Text(
+                            text = "$productCount en tienda",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color(0xFF9CD0FF),
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                }
 
-                    Text(
-                        text = "Teléfono: ${business.phone}",
-                        style = MaterialTheme.typography.bodySmall,
-                        fontWeight = FontWeight.Medium
+                Button(
+                    onClick = onFollowToggle,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.24f) else SuccessGreen,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.testTag("follow_business_button_${business.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isFollowed) Icons.Filled.CheckCircle else Icons.Filled.PersonAdd,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
                     )
-
-                    if (business.connectionLink.isNotBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Link,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = business.connectionLink,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-
-                    // Green "Seguir" button directly below business description & details
-                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                        val stackActions = maxWidth < 330.dp
-                        if (stackActions) {
-                            Column(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = onFollowToggle,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.16f) else SuccessGreen,
-                                        contentColor = if (isFollowed) SuccessGreen else Color.White
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("follow_business_button_${business.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFollowed) Icons.Filled.CheckCircle else Icons.Filled.PersonAdd,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isFollowed) "Siguiendo ✓" else "Seguir",
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-
-                                FilledTonalButton(
-                                    onClick = onViewOffers,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .height(48.dp)
-                                        .testTag("view_business_offers_${business.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.WorkOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Ofertas ($offerCount)")
-                                }
-                            }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Button(
-                                    onClick = onFollowToggle,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.16f) else SuccessGreen,
-                                        contentColor = if (isFollowed) SuccessGreen else Color.White
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .testTag("follow_business_button_${business.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = if (isFollowed) Icons.Filled.CheckCircle else Icons.Filled.PersonAdd,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        text = if (isFollowed) "Siguiendo ✓" else "Seguir",
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-
-                                FilledTonalButton(
-                                    onClick = onViewOffers,
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .testTag("view_business_offers_${business.id}")
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.WorkOutline,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(5.dp))
-                                    Text("Ofertas ($offerCount)")
-                                }
-                            }
-                        }
-                    }
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (isFollowed) "Siguiendo ✓" else "Seguir",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
             }
         }
@@ -840,9 +965,12 @@ private fun OfferDetailCard(
 ) {
     Card(
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF235BC4).copy(alpha = 0.78f),
+            contentColor = Color.White
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
             modifier = Modifier
@@ -853,17 +981,19 @@ private fun OfferDetailCard(
             Text(
                 text = offer.title,
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = "Creada: ${formatDateTime(offer.createdAt)}",
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color(0xFFE0ECFF)
             )
             if (offer.description.isNotBlank()) {
                 Text(
                     text = offer.description,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White
                 )
             }
 
@@ -875,12 +1005,13 @@ private fun OfferDetailCard(
                 Text(
                     text = "Dirección: ${offer.address}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE0ECFF),
                     modifier = Modifier.weight(1f)
                 )
                 Surface(
                     onClick = onOpenMap,
                     shape = RoundedCornerShape(10.dp),
-                    color = EmeraldTertiary.copy(alpha = 0.14f),
+                    color = Color(0xFF0A245C).copy(alpha = 0.65f),
                     modifier = Modifier.testTag("user_offer_map_${offer.id}")
                 ) {
                     Row(
@@ -891,13 +1022,13 @@ private fun OfferDetailCard(
                         Icon(
                             Icons.Filled.LocationOn,
                             contentDescription = "Abrir en Google Maps",
-                            tint = EmeraldTertiary,
+                            tint = Color(0xFFB8EC2E),
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = "Ubicación",
                             style = MaterialTheme.typography.labelSmall,
-                            color = EmeraldTertiary,
+                            color = Color(0xFFB8EC2E),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -911,17 +1042,18 @@ private fun OfferDetailCard(
                 Icon(
                     Icons.Filled.Phone,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = Color(0xFF9CD0FF),
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
                     text = "Contacto: ${offer.phone}",
                     style = MaterialTheme.typography.bodySmall,
+                    color = Color.White,
                     fontWeight = FontWeight.Medium
                 )
             }
 
-            HorizontalDivider()
+            HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
 
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -958,25 +1090,33 @@ fun UserInStoreTab(
     onSaveProductToHistory: (ProductEntity) -> Unit,
     onReviewSubmitted: () -> Unit
 ) {
-    val context = LocalContext.current
-    var selectedBusiness by remember { mutableStateOf<BusinessEntity?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
-    BackHandler(enabled = selectedProductId != null || selectedBusiness != null) {
-        if (selectedProductId != null) {
-            selectedProductId = null
-        } else {
-            selectedBusiness = null
-        }
+    BackHandler(enabled = selectedProductId != null) {
+        selectedProductId = null
     }
 
     val selectedProduct = remember(allProducts, selectedProductId) {
         allProducts.firstOrNull { it.id == selectedProductId }
     }
 
-    val followedBusinesses = remember(allBusinesses, followedBusinessIds) {
-        allBusinesses.filter { it.id in followedBusinessIds }
+    val followedProducts = remember(allProducts, followedBusinessIds) {
+        allProducts.filter { it.businessId in followedBusinessIds }
+    }
+
+    val filteredProducts = remember(followedProducts, searchQuery) {
+        if (searchQuery.isBlank()) {
+            followedProducts
+        } else {
+            followedProducts.filter {
+                it.title.contains(searchQuery, ignoreCase = true) ||
+                    it.description.contains(searchQuery, ignoreCase = true) ||
+                    it.category.contains(searchQuery, ignoreCase = true) ||
+                    it.otherCategoryDetail.contains(searchQuery, ignoreCase = true) ||
+                    it.businessName.contains(searchQuery, ignoreCase = true)
+            }
+        }
     }
 
     PullToRefreshBox(
@@ -986,445 +1126,16 @@ fun UserInStoreTab(
             .fillMaxSize()
             .testTag("user_instore_pull_refresh")
     ) {
-        when {
-        selectedProduct != null -> {
-            val product = selectedProduct
-            val reviews by viewModel.observeReviewsForProduct(product.id).collectAsStateWithLifecycle()
-            var ratingStars by remember { mutableIntStateOf(5) }
-            var commentText by remember { mutableStateOf("") }
-            val images = product.imagePathsJoined
-                .split(CubaConectaRepository.IMAGE_DELIMITER)
-                .filter { it.isNotBlank() }
-
-            Column(modifier = Modifier.fillMaxSize()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { selectedProductId = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver a tienda")
-                        }
-                        Text(
-                            text = product.title,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .verticalScroll(rememberScrollState())
-                        .imePadding()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    if (images.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            images.forEach { path ->
-                                AsyncImage(
-                                    model = File(path),
-                                    contentDescription = product.title,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier
-                                        .size(210.dp)
-                                        .clip(RoundedCornerShape(18.dp))
-                                )
-                            }
-                        }
-                    }
-
-                    FlowRow(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(
-                            text = product.title,
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (product.priceText.isNotBlank()) {
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = CobaltPrimary
-                            ) {
-                                Text(
-                                    text = product.priceText,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color.White,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                )
-                            }
-                        }
-                    }
-
-                    RatingStarsDisplay(
-                        rating = product.averageRating,
-                        ratingCount = product.ratingCount
-                    )
-
-                    Text(
-                        text = product.description,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-
-                    val catLabel = if (product.category == "Otros" && product.otherCategoryDetail.isNotBlank()) {
-                        "Otros: ${product.otherCategoryDetail}"
-                    } else product.category
-
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Categoría: $catLabel" +
-                                if (product.measureValue.isNotBlank()) " • Medida: ${product.measureValue} ${product.measureUnit}" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(12.dp)
-                        )
-                    }
-
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Text(
-                                text = "Vendido por: ${product.businessName}",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = product.businessAddress,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            FlowRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedButton(
-                                    onClick = {
-                                        ExternalIntents.openGoogleMaps(
-                                            context = context,
-                                            latitude = product.businessLatitude,
-                                            longitude = product.businessLongitude,
-                                            label = product.businessName,
-                                            fallbackAddress = product.businessAddress
-                                        )
-                                    },
-                                    modifier = Modifier.testTag("product_detail_map_button")
-                                ) {
-                                    Icon(Icons.Filled.LocationOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Ver ubicación")
-                                }
-
-                                FilledTonalButton(
-                                    onClick = { onSaveProductToHistory(product) },
-                                    modifier = Modifier.testTag("save_product_history_button")
-                                ) {
-                                    Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Guardar")
-                                }
-                            }
-
-                            ContactActionRow(
-                                phone = product.businessPhone,
-                                prefillMessage = "Hola ${product.businessName}, me interesa el producto: ${product.title}"
-                            )
-                        }
-                    }
-
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                text = "Valorar y comentar producto",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            InteractiveStarRatingBar(
-                                selectedStars = ratingStars,
-                                onStarsSelected = { ratingStars = it }
-                            )
-                            OutlinedTextField(
-                                value = commentText,
-                                onValueChange = { commentText = it },
-                                label = { Text("Escribe tu comentario") },
-                                minLines = 2,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("product_comment_input")
-                            )
-                            Button(
-                                onClick = {
-                                    viewModel.submitProductReview(product, ratingStars, commentText) {
-                                        commentText = ""
-                                        onReviewSubmitted()
-                                    }
-                                },
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("submit_product_review_button")
-                            ) {
-                                Text("Enviar valoración", fontWeight = FontWeight.Bold)
-                            }
-                        }
-                    }
-
-                    if (reviews.isNotEmpty()) {
-                        Text(
-                            text = "Comentarios recientes (${reviews.size})",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold
-                        )
-                        reviews.forEach { rev ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween
-                                    ) {
-                                        Text(
-                                            text = rev.authorName,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = "★".repeat(rev.rating),
-                                            color = Color(0xFFFFB300),
-                                            style = MaterialTheme.typography.labelMedium
-                                        )
-                                    }
-                                    if (rev.comment.isNotBlank()) {
-                                        Text(
-                                            text = rev.comment,
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    Spacer(Modifier.height(16.dp))
-                }
-            }
-        }
-
-        selectedBusiness != null -> {
-            val biz = selectedBusiness!!
-            val bizProducts = remember(allProducts, biz.id) {
-                allProducts.filter { it.businessId == biz.id }
-            }
-            Column(modifier = Modifier.fillMaxSize()) {
-                Surface(
-                    color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 2.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = { selectedBusiness = null }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver a tiendas")
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = biz.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Text(
-                                text = "${bizProducts.size} productos disponibles",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        Surface(
-                            onClick = {
-                                ExternalIntents.openGoogleMaps(
-                                    context = context,
-                                    latitude = biz.latitude,
-                                    longitude = biz.longitude,
-                                    label = biz.name,
-                                    fallbackAddress = "${biz.address}, ${biz.municipality}, ${biz.province}"
-                                )
-                            },
-                            shape = RoundedCornerShape(10.dp),
-                            color = EmeraldTertiary.copy(alpha = 0.14f),
-                            modifier = Modifier.padding(end = 6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    Icons.Filled.LocationOn,
-                                    contentDescription = "Ver ubicación",
-                                    tint = EmeraldTertiary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Ubicación",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = EmeraldTertiary,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (bizProducts.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .verticalScroll(rememberScrollState()),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Esta tienda aún no ha publicado productos.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 156.dp),
-                        contentPadding = PaddingValues(16.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        items(bizProducts, key = { it.id }) { product ->
-                            val firstImg = product.imagePathsJoined
-                                .split(CubaConectaRepository.IMAGE_DELIMITER)
-                                .firstOrNull { it.isNotBlank() }
-
-                            Card(
-                                onClick = { selectedProductId = product.id },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                                modifier = Modifier.testTag("store_product_card_${product.id}")
-                            ) {
-                                Column {
-                                    if (firstImg != null) {
-                                        AsyncImage(
-                                            model = File(firstImg),
-                                            contentDescription = product.title,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(130.dp)
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(130.dp)
-                                                .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.6f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Sell,
-                                                contentDescription = null,
-                                                tint = CobaltPrimary,
-                                                modifier = Modifier.size(36.dp)
-                                            )
-                                        }
-                                    }
-                                    Column(
-                                        modifier = Modifier.padding(10.dp),
-                                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                                    ) {
-                                        Text(
-                                            text = product.title,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        if (product.priceText.isNotBlank()) {
-                                            Text(
-                                                text = product.priceText,
-                                                style = MaterialTheme.typography.labelLarge,
-                                                color = CobaltPrimary,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        }
-                                        RatingStarsDisplay(
-                                            rating = product.averageRating,
-                                            ratingCount = product.ratingCount
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        else -> {
-            // Shows connected/followed businesses and all their products
-            val filteredBusinesses = remember(followedBusinesses, searchQuery) {
-                if (searchQuery.isBlank()) followedBusinesses
-                else followedBusinesses.filter {
-                    it.name.contains(searchQuery, ignoreCase = true) ||
-                        it.category.contains(searchQuery, ignoreCase = true) ||
-                        it.municipality.contains(searchQuery, ignoreCase = true) ||
-                        it.province.contains(searchQuery, ignoreCase = true)
-                }
-            }
-
+        if (selectedProduct != null) {
+            ProductDetailScreen(
+                viewModel = viewModel,
+                product = selectedProduct,
+                business = allBusinesses.firstOrNull { it.id == selectedProduct.businessId },
+                onBack = { selectedProductId = null },
+                onSaveProductToHistory = onSaveProductToHistory,
+                onReviewSubmitted = onReviewSubmitted
+            )
+        } else {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1432,15 +1143,16 @@ fun UserInStoreTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = SuccessGreen.copy(alpha = 0.1f),
-                    border = BorderStroke(1.dp, SuccessGreen.copy(alpha = 0.35f)),
+                    shape = RoundedCornerShape(16.dp),
+                    color = Color(0xFF1F54B5).copy(alpha = 0.72f),
+                    contentColor = Color.White,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     FlowRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                            .padding(horizontal = 14.dp, vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1450,19 +1162,19 @@ fun UserInStoreTab(
                             modifier = Modifier.align(Alignment.CenterVertically)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Link,
+                                imageVector = Icons.Filled.Storefront,
                                 contentDescription = null,
-                                tint = SuccessGreen,
-                                modifier = Modifier.size(18.dp)
+                                tint = TenderYellowGreen,
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
-                                text = "Tiendas conectadas (${followedBusinesses.size})",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = SuccessGreen,
+                                text = "En tienda (${followedProducts.size})",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                         }
-                        if (allBusinesses.isNotEmpty() && followedBusinesses.size < allBusinesses.size) {
+                        if (allBusinesses.isNotEmpty() && followedBusinessIds.size < allBusinesses.size) {
                             Surface(
                                 onClick = onFollowAllBusinesses,
                                 shape = RoundedCornerShape(10.dp),
@@ -1483,14 +1195,36 @@ fun UserInStoreTab(
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Buscar en tus tiendas seguidas...") },
-                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    placeholder = {
+                        Text(
+                            text = "Buscar productos publicados...",
+                            color = Color(0xFFC5DCFF)
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            Icons.Filled.Search,
+                            contentDescription = null,
+                            tint = Color(0xFFE0ECFF)
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedContainerColor = Color(0xFF0A245C).copy(alpha = 0.55f),
+                        unfocusedContainerColor = Color(0xFF0A245C).copy(alpha = 0.45f),
+                        focusedBorderColor = Color(0xFF8AB4FF),
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.32f),
+                        cursorColor = TenderYellowGreen
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("in_store_search_field")
                 )
 
-                if (filteredBusinesses.isEmpty()) {
+                if (filteredProducts.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1498,135 +1232,567 @@ fun UserInStoreTab(
                             .verticalScroll(rememberScrollState()),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                            modifier = Modifier.padding(24.dp)
+                        CrystalGlassCard(
+                            cornerRadiusDp = 20f,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Icon(
-                                Icons.Filled.Storefront,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.outline,
-                                modifier = Modifier.size(56.dp)
-                            )
-                            Text(
-                                text = if (allBusinesses.isEmpty()) {
-                                    "Aún no hay empresas registradas."
-                                } else {
-                                    "Sigue a una o todas las empresas en Ofertas para conectarte a sus enlaces y ver sus productos aquí."
-                                },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                textAlign = TextAlign.Center
-                            )
-                            if (allBusinesses.isNotEmpty()) {
-                                Button(
-                                    onClick = onFollowAllBusinesses,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = SuccessGreen,
-                                        contentColor = Color.White,
-                                        disabledContainerColor = SuccessGreen.copy(alpha = 0.72f),
-                                        disabledContentColor = Color.White
-                                    ),
-                                    shape = RoundedCornerShape(14.dp),
-                                    modifier = Modifier.testTag("in_store_follow_all_button")
-                                ) {
-                                    Icon(
-                                        Icons.Filled.DoneAll,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text(
-                                        "Seguir a todas (${allBusinesses.size})",
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Sell,
+                                    contentDescription = null,
+                                    tint = TenderYellowGreen,
+                                    modifier = Modifier.size(48.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        allBusinesses.isEmpty() -> "Aún no hay empresas registradas."
+                                        followedBusinessIds.isEmpty() -> "Aún no sigues ninguna empresa."
+                                        followedProducts.isEmpty() -> "Las empresas que sigues aún no han publicado productos."
+                                        else -> "No se encontraron productos para \"$searchQuery\"."
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = when {
+                                        allBusinesses.isEmpty() -> "Cuando se registren negocios y publiquen productos aparecerán aquí."
+                                        followedBusinessIds.isEmpty() -> "Entra a una categoría en Ofertas y pulsa Seguir en una empresa para ver aquí los productos que publique."
+                                        followedProducts.isEmpty() -> "Cuando alguna de las empresas que sigues publique un producto, aparecerá directamente aquí."
+                                        else -> "Prueba buscando con otro nombre o categoría."
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFE0ECFF),
+                                    textAlign = TextAlign.Center
+                                )
+                                if (allBusinesses.isNotEmpty() && followedBusinessIds.isEmpty()) {
+                                    Button(
+                                        onClick = onFollowAllBusinesses,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = SuccessGreen,
+                                            contentColor = Color.White,
+                                            disabledContainerColor = SuccessGreen.copy(alpha = 0.72f),
+                                            disabledContentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.testTag("in_store_follow_all_button")
+                                    ) {
+                                        Icon(
+                                            Icons.Filled.DoneAll,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            "Seguir a todas (${allBusinesses.size})",
+                                            color = Color.White,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 } else {
-                    LazyColumn(
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 156.dp),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(bottom = 24.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        items(filteredBusinesses, key = { it.id }) { biz ->
-                            val count = allProducts.count { it.businessId == biz.id }
-                            Card(
-                                onClick = { selectedBusiness = biz },
-                                shape = RoundedCornerShape(18.dp),
-                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                                modifier = Modifier.testTag("user_store_card_${biz.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(14.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    if (!biz.imagePath.isNullOrBlank()) {
-                                        AsyncImage(
-                                            model = File(biz.imagePath),
-                                            contentDescription = biz.name,
-                                            contentScale = ContentScale.Crop,
-                                            modifier = Modifier
-                                                .size(62.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                        )
-                                    } else {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(62.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(MaterialTheme.colorScheme.primaryContainer),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Filled.Storefront, contentDescription = null, tint = CobaltPrimary)
-                                        }
-                                    }
-
-                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                        Text(
-                                            text = biz.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                        Text(
-                                            text = biz.category,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.primary
-                                        )
-                                        Text(
-                                            text = "${biz.municipality}, ${biz.province}",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-
-                                    Surface(
-                                        shape = RoundedCornerShape(10.dp),
-                                        color = SuccessGreen.copy(alpha = 0.14f)
-                                    ) {
-                                        Text(
-                                            text = "$count prod.",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = SuccessGreen,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
-                                        )
-                                    }
-                                }
-                            }
+                        items(filteredProducts, key = { it.id }) { product ->
+                            StoreProductGridCard(
+                                product = product,
+                                businessName = product.businessName,
+                                onClick = { selectedProductId = product.id },
+                                modifier = Modifier.testTag("store_product_card_${product.id}")
+                            )
                         }
                     }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun StoreProductGridCard(
+    product: ProductEntity,
+    businessName: String? = null,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val firstImg = product.imagePathsJoined
+        .split(CubaConectaRepository.IMAGE_DELIMITER)
+        .firstOrNull { it.isNotBlank() }
+
+    Card(
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+            contentColor = Color.White
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        modifier = modifier
+    ) {
+        Column {
+            if (firstImg != null) {
+                AsyncImage(
+                    model = File(firstImg),
+                    contentDescription = product.title,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(130.dp)
+                        .background(Color(0xFF0A245C).copy(alpha = 0.6f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Sell,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(36.dp)
+                    )
+                }
+            }
+            Column(
+                modifier = Modifier.padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = product.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (!businessName.isNullOrBlank()) {
+                    Text(
+                        text = businessName,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Color(0xFFC5DCFF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (product.priceText.isNotBlank()) {
+                    Text(
+                        text = product.priceText,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = TenderYellowGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                RatingStarsDisplay(
+                    rating = product.averageRating,
+                    ratingCount = product.ratingCount
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ProductDetailScreen(
+    viewModel: CubaConectaViewModel,
+    product: ProductEntity,
+    business: BusinessEntity? = null,
+    onBack: () -> Unit,
+    onSaveProductToHistory: (ProductEntity) -> Unit,
+    onReviewSubmitted: () -> Unit
+) {
+    val context = LocalContext.current
+    val reviews by viewModel.observeReviewsForProduct(product.id).collectAsStateWithLifecycle()
+    var ratingStars by remember { mutableIntStateOf(5) }
+    var commentText by remember { mutableStateOf("") }
+    val images = product.imagePathsJoined
+        .split(CubaConectaRepository.IMAGE_DELIMITER)
+        .filter { it.isNotBlank() }
+
+    val displayBusinessName = business?.name?.ifBlank { product.businessName } ?: product.businessName
+    val displayBusinessAddress = business?.address?.ifBlank { product.businessAddress } ?: product.businessAddress
+    val displayBusinessPhone = business?.phone?.ifBlank { product.businessPhone } ?: product.businessPhone
+    val displayBusinessLat = business?.latitude ?: product.businessLatitude
+    val displayBusinessLng = business?.longitude ?: product.businessLongitude
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        Surface(
+            color = DtoMidnightNavy.copy(alpha = 0.78f),
+            contentColor = Color.White,
+            tonalElevation = 0.dp,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver a tienda", tint = Color.White)
+                }
+                Text(
+                    text = product.title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .imePadding()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (images.isNotEmpty()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    images.forEach { path ->
+                        AsyncImage(
+                            model = File(path),
+                            contentDescription = product.title,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .size(210.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                        )
+                    }
+                }
+            }
+
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = product.title,
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                if (product.priceText.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = CobaltPrimary
+                    ) {
+                        Text(
+                            text = product.priceText,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
+                }
+            }
+
+            RatingStarsDisplay(
+                rating = product.averageRating,
+                ratingCount = product.ratingCount
+            )
+
+            Text(
+                text = product.description,
+                style = MaterialTheme.typography.bodyLarge,
+                color = Color.White
+            )
+
+            val catLabel = if (product.category == "Otros" && product.otherCategoryDetail.isNotBlank()) {
+                "Otros: ${product.otherCategoryDetail}"
+            } else product.category
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = Color(0xFF1E4FA8).copy(alpha = 0.72f),
+                contentColor = Color.White,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Categoría: $catLabel" +
+                        if (product.measureValue.isNotBlank()) " • Medida: ${product.measureValue} ${product.measureUnit}" else "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFFE0ECFF),
+                    modifier = Modifier.padding(12.dp)
+                )
+            }
+
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF235BC4).copy(alpha = 0.74f),
+                    contentColor = Color.White
+                ),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = "Datos de la empresa que lo publicó",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TenderYellowGreen,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        val bizImagePath = business?.imagePath
+                        if (!bizImagePath.isNullOrBlank()) {
+                            AsyncImage(
+                                model = File(bizImagePath),
+                                contentDescription = displayBusinessName,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(52.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(DtoMidnightNavy.copy(alpha = 0.55f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Filled.Storefront,
+                                    contentDescription = null,
+                                    tint = Color.White
+                                )
+                            }
+                        }
+
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = displayBusinessName,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                            if (business != null && business.category.isNotBlank()) {
+                                Text(
+                                    text = business.category,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = TenderYellowGreen,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                            if (business != null && (business.municipality.isNotBlank() || business.province.isNotBlank())) {
+                                Text(
+                                    text = "${business.municipality}, ${business.province}".trim(',', ' '),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color(0xFFE0ECFF)
+                                )
+                            }
+                        }
+                    }
+
+                    if (business != null && business.description.isNotBlank()) {
+                        Text(
+                            text = business.description,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White
+                        )
+                    }
+
+                    if (displayBusinessAddress.isNotBlank()) {
+                        Text(
+                            text = "Dirección: $displayBusinessAddress",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color(0xFFE0ECFF)
+                        )
+                    }
+
+                    if (displayBusinessPhone.isNotBlank()) {
+                        Text(
+                            text = "Teléfono: $displayBusinessPhone",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Color.White,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                ExternalIntents.openGoogleMaps(
+                                    context = context,
+                                    latitude = displayBusinessLat,
+                                    longitude = displayBusinessLng,
+                                    label = displayBusinessName,
+                                    fallbackAddress = if (business != null) {
+                                        "$displayBusinessAddress, ${business.municipality}, ${business.province}"
+                                    } else {
+                                        displayBusinessAddress
+                                    }
+                                )
+                            },
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
+                            modifier = Modifier.testTag("product_detail_map_button")
+                        ) {
+                            Icon(Icons.Filled.LocationOn, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Ver ubicación", color = Color.White)
+                        }
+
+                        FilledTonalButton(
+                            onClick = { onSaveProductToHistory(product) },
+                            modifier = Modifier.testTag("save_product_history_button")
+                        ) {
+                            Icon(Icons.Filled.BookmarkAdd, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Guardar")
+                        }
+                    }
+
+                    if (displayBusinessPhone.isNotBlank()) {
+                        ContactActionRow(
+                            phone = displayBusinessPhone,
+                            prefillMessage = "Hola $displayBusinessName, me interesa el producto: ${product.title}"
+                        )
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                    contentColor = Color.White
+                ),
+                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f))
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Valorar y comentar producto",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    InteractiveStarRatingBar(
+                        selectedStars = ratingStars,
+                        onStarsSelected = { ratingStars = it }
+                    )
+                    OutlinedTextField(
+                        value = commentText,
+                        onValueChange = { commentText = it },
+                        label = { Text("Escribe tu comentario") },
+                        minLines = 2,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("product_comment_input")
+                    )
+                    Button(
+                        onClick = {
+                            viewModel.submitProductReview(product, ratingStars, commentText) {
+                                commentText = ""
+                                onReviewSubmitted()
+                            }
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("submit_product_review_button")
+                    ) {
+                        Text("Enviar valoración", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            if (reviews.isNotEmpty()) {
+                Text(
+                    text = "Comentarios recientes (${reviews.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+                reviews.forEach { rev ->
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = Color(0xFF4287F5).copy(alpha = 0.50f),
+                        contentColor = Color.White,
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(12.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = rev.authorName,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "★".repeat(rev.rating),
+                                    color = Color(0xFFFFD54F),
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            if (rev.comment.isNotBlank()) {
+                                Text(
+                                    text = rev.comment,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFF0F6FF)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
     }
 }

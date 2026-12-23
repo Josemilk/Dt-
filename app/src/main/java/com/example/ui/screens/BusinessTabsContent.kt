@@ -73,10 +73,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -103,6 +106,7 @@ import com.example.ui.theme.CoralSecondary
 import com.example.ui.theme.EmeraldTertiary
 import com.example.util.ExternalIntents
 import com.example.util.ImageStorageHelper
+import kotlinx.coroutines.launch
 import java.io.File
 
 @Composable
@@ -126,7 +130,9 @@ fun BusinessOffersTab(
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                color = Color(0xFF2869D6).copy(alpha = 0.72f),
+                contentColor = Color.White,
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -138,12 +144,13 @@ fun BusinessOffersTab(
                         Text(
                             text = "Ofertas de empleo activas (${offers.size})",
                             style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
                             fontWeight = FontWeight.Bold
                         )
                         Text(
                             text = "Toca cualquier tarjeta para ver detalles, editar o cerrar la plaza.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color(0xFFE0ECFF)
                         )
                     }
                 }
@@ -165,12 +172,13 @@ fun BusinessOffersTab(
                         Icon(
                             imageVector = Icons.Filled.WorkOutline,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.outline,
+                            tint = Color(0xFFB3D4FF),
                             modifier = Modifier.size(60.dp)
                         )
                         Text(
                             text = "Aún no has publicado ofertas laborales",
                             style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
                             fontWeight = FontWeight.SemiBold,
                             textAlign = TextAlign.Center
                         )
@@ -179,11 +187,15 @@ fun BusinessOffersTab(
                                 editingOffer = null
                                 showOfferDialog = true
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF1976F3),
+                                contentColor = Color.White
+                            ),
                             modifier = Modifier.testTag("empty_create_offer_button")
                         ) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White)
                             Spacer(Modifier.width(6.dp))
-                            Text("Publicar primera oferta")
+                            Text("Publicar primera oferta", color = Color.White, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -200,12 +212,15 @@ fun BusinessOffersTab(
                                 expandedOfferId = if (isExpanded) null else offer.id
                             },
                             shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            colors = CardDefaults.cardColors(
+                                containerColor = Color(0xFF235BC4).copy(alpha = 0.76f),
+                                contentColor = Color.White
+                            ),
                             border = BorderStroke(
                                 1.dp,
-                                if (isExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                if (isExpanded) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.30f)
                             ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 3.dp else 1.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = if (isExpanded) 4.dp else 2.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("biz_offer_card_${offer.id}")
@@ -224,6 +239,7 @@ fun BusinessOffersTab(
                                         Text(
                                             text = offer.title,
                                             style = MaterialTheme.typography.titleMedium,
+                                            color = Color.White,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = if (isExpanded) 3 else 1,
                                             overflow = TextOverflow.Ellipsis
@@ -231,12 +247,13 @@ fun BusinessOffersTab(
                                         Text(
                                             text = formatDateTime(offer.createdAt),
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            color = Color(0xFFE0ECFF)
                                         )
                                     }
                                     Icon(
                                         imageVector = if (isExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                                        contentDescription = if (isExpanded) "Contraer" else "Expandir"
+                                        contentDescription = if (isExpanded) "Contraer" else "Expandir",
+                                        tint = Color.White
                                     )
                                 }
 
@@ -245,11 +262,12 @@ fun BusinessOffersTab(
                                         verticalArrangement = Arrangement.spacedBy(8.dp),
                                         modifier = Modifier.padding(top = 4.dp)
                                     ) {
-                                        HorizontalDivider()
+                                        HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
                                         if (offer.description.isNotBlank()) {
                                             Text(
                                                 text = offer.description,
-                                                style = MaterialTheme.typography.bodyMedium
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = Color.White
                                             )
                                         }
 
@@ -262,6 +280,7 @@ fun BusinessOffersTab(
                                             Text(
                                                 text = "Dirección: ${offer.address}",
                                                 style = MaterialTheme.typography.bodySmall,
+                                                color = Color(0xFFE0ECFF),
                                                 modifier = Modifier
                                                     .align(Alignment.CenterVertically)
                                                     .padding(end = 8.dp)
@@ -277,7 +296,7 @@ fun BusinessOffersTab(
                                                     )
                                                 },
                                                 shape = RoundedCornerShape(10.dp),
-                                                color = EmeraldTertiary.copy(alpha = 0.14f)
+                                                color = Color(0xFF0A245C).copy(alpha = 0.65f)
                                             ) {
                                                 Row(
                                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -287,13 +306,13 @@ fun BusinessOffersTab(
                                                     Icon(
                                                         Icons.Filled.LocationOn,
                                                         contentDescription = "Abrir ubicación",
-                                                        tint = EmeraldTertiary,
+                                                        tint = Color(0xFFB8EC2E),
                                                         modifier = Modifier.size(16.dp)
                                                     )
                                                     Text(
                                                         text = "Ubicación",
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        color = EmeraldTertiary,
+                                                        color = Color(0xFFB8EC2E),
                                                         fontWeight = FontWeight.Bold
                                                     )
                                                 }
@@ -307,12 +326,13 @@ fun BusinessOffersTab(
                                             Icon(
                                                 Icons.Filled.Phone,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.primary,
+                                                tint = Color(0xFF9CD0FF),
                                                 modifier = Modifier.size(16.dp)
                                             )
                                             Text(
                                                 text = "Contacto: ${offer.phone}",
                                                 style = MaterialTheme.typography.bodySmall,
+                                                color = Color.White,
                                                 fontWeight = FontWeight.Medium
                                             )
                                         }
@@ -325,8 +345,8 @@ fun BusinessOffersTab(
                                             Button(
                                                 onClick = { onCancelOffer(offer.id) },
                                                 colors = ButtonDefaults.buttonColors(
-                                                    containerColor = AlertRed.copy(alpha = 0.12f),
-                                                    contentColor = AlertRed
+                                                    containerColor = Color(0xFFD6E9FF),
+                                                    contentColor = Color(0xFFB91C1C)
                                                 ),
                                                 shape = RoundedCornerShape(12.dp),
                                                 modifier = Modifier
@@ -336,10 +356,15 @@ fun BusinessOffersTab(
                                                 Icon(
                                                     Icons.Filled.Cancel,
                                                     contentDescription = null,
+                                                    tint = Color(0xFFB91C1C),
                                                     modifier = Modifier.size(18.dp)
                                                 )
                                                 Spacer(Modifier.width(6.dp))
-                                                Text("Cancelar oferta")
+                                                Text(
+                                                    "Cancelar oferta",
+                                                    color = Color(0xFFB91C1C),
+                                                    fontWeight = FontWeight.Bold
+                                                )
                                             }
 
                                             IconButton(
@@ -352,7 +377,7 @@ fun BusinessOffersTab(
                                                 Icon(
                                                     Icons.Filled.Edit,
                                                     contentDescription = "Editar oferta",
-                                                    tint = MaterialTheme.colorScheme.primary
+                                                    tint = Color.White
                                                 )
                                             }
                                         }
@@ -483,6 +508,9 @@ fun BusinessProductsTab(
     onDeleteProduct: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scrollState = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    val titleFocusRequester = remember { FocusRequester() }
 
     var editingProductId by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf("") }
@@ -525,6 +553,17 @@ fun BusinessProductsTab(
         formError = null
     }
 
+    fun startNewProductForm() {
+        resetForm()
+        scope.launch {
+            scrollState.animateScrollTo(0)
+            try {
+                titleFocusRequester.requestFocus()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     fun loadForEdit(product: ProductEntity) {
         editingProductId = product.id
         title = product.title
@@ -548,16 +587,18 @@ fun BusinessProductsTab(
             product.imagePathsJoined.split(CubaConectaRepository.IMAGE_DELIMITER).filter { it.isNotBlank() }
         )
         formError = null
+        scope.launch { scrollState.animateScrollTo(0) }
     }
 
     BackHandler(enabled = editingProductId != null) {
         resetForm()
     }
 
+    Box(modifier = Modifier.fillMaxSize()) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scrollState)
             .imePadding()
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
@@ -584,7 +625,7 @@ fun BusinessProductsTab(
                     tint = Color.White,
                     modifier = Modifier.size(30.dp)
                 )
-                Column {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (editingProductId == null) "Publicar producto o servicio" else "Editando producto",
                         style = MaterialTheme.typography.titleMedium,
@@ -603,8 +644,11 @@ fun BusinessProductsTab(
         // Photo Upload Strip
         Card(
             shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+            colors = CardDefaults.cardColors(
+                containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                contentColor = Color.White
+            ),
+            border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
         ) {
             Column(
                 modifier = Modifier.padding(14.dp),
@@ -618,6 +662,7 @@ fun BusinessProductsTab(
                     Text(
                         text = "Fotos del producto (${selectedImages.size})",
                         style = MaterialTheme.typography.titleSmall,
+                        color = Color.White,
                         fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.align(Alignment.CenterVertically)
                     )
@@ -676,6 +721,7 @@ fun BusinessProductsTab(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .focusRequester(titleFocusRequester)
                 .testTag("product_title_input")
         )
 
@@ -751,6 +797,7 @@ fun BusinessProductsTab(
         Text(
             text = "Peso o medidas del producto",
             style = MaterialTheme.typography.titleSmall,
+            color = Color.White,
             fontWeight = FontWeight.SemiBold
         )
         FlowRow(
@@ -877,7 +924,10 @@ fun BusinessProductsTab(
                     }
                     Button(
                         onClick = publishAction,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoralSecondary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CoralSecondary,
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -908,13 +958,20 @@ fun BusinessProductsTab(
                     }
                     Button(
                         onClick = publishAction,
-                        colors = ButtonDefaults.buttonColors(containerColor = CoralSecondary),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = CoralSecondary,
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
                             .testTag("publish_product_button")
                     ) {
+                        if (editingProductId == null) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.width(6.dp))
+                        }
                         Text(
                             text = if (editingProductId == null) "Publicar producto" else "Guardar cambios",
                             fontWeight = FontWeight.Bold
@@ -925,12 +982,48 @@ fun BusinessProductsTab(
         }
 
         if (products.isNotEmpty()) {
-            HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
-            Text(
-                text = "Productos publicados (${products.size})",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold
+            HorizontalDivider(
+                color = Color.White.copy(alpha = 0.22f),
+                modifier = Modifier.padding(vertical = 6.dp)
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Productos publicados (${products.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.weight(1f)
+                )
+                Surface(
+                    onClick = { startNewProductForm() },
+                    shape = RoundedCornerShape(12.dp),
+                    color = CoralSecondary,
+                    modifier = Modifier.testTag("header_new_product_button")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Add,
+                            contentDescription = "Publicar otro producto",
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Nuevo",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
 
             products.forEach { product ->
                 val firstImg = product.imagePathsJoined
@@ -938,8 +1031,11 @@ fun BusinessProductsTab(
                     .firstOrNull { it.isNotBlank() }
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                        contentColor = Color.White
+                    ),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
                 ) {
                     Row(
                         modifier = Modifier
@@ -962,16 +1058,21 @@ fun BusinessProductsTab(
                                 modifier = Modifier
                                     .size(72.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(MaterialTheme.colorScheme.secondaryContainer),
+                                    .background(Color(0xFF0A245C).copy(alpha = 0.65f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Filled.Sell, contentDescription = null, tint = CoralSecondary)
+                                Icon(
+                                    Icons.Filled.Sell,
+                                    contentDescription = null,
+                                    tint = Color.White
+                                )
                             }
                         }
                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                             Text(
                                 text = product.title,
                                 style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -980,14 +1081,14 @@ fun BusinessProductsTab(
                                 Text(
                                     text = product.priceText,
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = CoralSecondary,
+                                    color = Color(0xFFB8EC2E),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
                             Text(
                                 text = "${product.category}${if (product.measureValue.isNotBlank()) " • ${product.measureValue} ${product.measureUnit}" else ""}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = Color(0xFFE0ECFF),
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -996,19 +1097,32 @@ fun BusinessProductsTab(
                             onClick = { loadForEdit(product) },
                             modifier = Modifier.testTag("edit_product_${product.id}")
                         ) {
-                            Icon(Icons.Filled.Edit, contentDescription = "Editar producto", tint = MaterialTheme.colorScheme.primary)
+                            Icon(Icons.Filled.Edit, contentDescription = "Editar producto", tint = Color.White)
                         }
                         IconButton(
                             onClick = { onDeleteProduct(product.id) },
                             modifier = Modifier.testTag("delete_product_${product.id}")
                         ) {
-                            Icon(Icons.Filled.Delete, contentDescription = "Eliminar producto", tint = AlertRed)
+                            Icon(Icons.Filled.Delete, contentDescription = "Eliminar producto", tint = Color(0xFFFFB4AB))
                         }
                     }
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(84.dp))
+    }
+
+    FloatingActionButton(
+        onClick = { startNewProductForm() },
+        containerColor = CoralSecondary,
+        contentColor = Color.White,
+        modifier = Modifier
+            .align(Alignment.BottomEnd)
+            .padding(18.dp)
+            .testTag("fab_new_product")
+    ) {
+        Icon(Icons.Filled.Add, contentDescription = "Publicar otro producto", tint = Color.White)
+    }
     }
 }
 
@@ -1031,13 +1145,13 @@ private fun FilledTonalButtonCompat(
             Icon(
                 imageVector = Icons.Filled.AddPhotoAlternate,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(18.dp)
             )
             Text(
                 text = "Subir fotos",
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }
@@ -1073,6 +1187,7 @@ fun BusinessMyStoreTab(
             Text(
                 text = "Catálogo en Mi Tienda (${products.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold
             )
         }
@@ -1081,13 +1196,16 @@ fun BusinessMyStoreTab(
             item {
                 Card(
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                        contentColor = Color.White
+                    ),
+                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f))
                 ) {
                     Text(
                         text = "Publica productos en la pestaña Productos para verlos aquí junto a sus valoraciones y comentarios.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         modifier = Modifier.padding(18.dp)
                     )
                 }
@@ -1101,9 +1219,12 @@ fun BusinessMyStoreTab(
 
                 Card(
                     shape = RoundedCornerShape(18.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                    colors = CardDefaults.cardColors(
+                        containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                        contentColor = Color.White
+                    ),
+                    border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Column(
                         modifier = Modifier.padding(14.dp),
@@ -1137,18 +1258,19 @@ fun BusinessMyStoreTab(
                             Text(
                                 text = product.title,
                                 style = MaterialTheme.typography.titleMedium,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold,
                                 modifier = Modifier.weight(1f)
                             )
                             if (product.priceText.isNotBlank()) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = CoralSecondary.copy(alpha = 0.14f)
+                                    color = Color(0xFF0A245C).copy(alpha = 0.70f)
                                 ) {
                                     Text(
                                         text = product.priceText,
                                         style = MaterialTheme.typography.labelLarge,
-                                        color = CoralSecondary,
+                                        color = Color(0xFFB8EC2E),
                                         fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
                                     )
@@ -1158,7 +1280,8 @@ fun BusinessMyStoreTab(
 
                         Text(
                             text = product.description,
-                            style = MaterialTheme.typography.bodyMedium
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White
                         )
 
                         val catLabel = if (product.category == "Otros" && product.otherCategoryDetail.isNotBlank()) {
@@ -1168,10 +1291,10 @@ fun BusinessMyStoreTab(
                         Text(
                             text = "$catLabel${if (product.measureValue.isNotBlank()) " • ${product.measureValue} ${product.measureUnit}" else ""}",
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = Color(0xFFE0ECFF)
                         )
 
-                        HorizontalDivider()
+                        HorizontalDivider(color = Color.White.copy(alpha = 0.25f))
 
                         // Ratings & Comments section
                         FlowRow(
@@ -1183,6 +1306,7 @@ fun BusinessMyStoreTab(
                                 Text(
                                     text = "Valoración y comentarios",
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 RatingStarsDisplay(
@@ -1193,11 +1317,13 @@ fun BusinessMyStoreTab(
                             if (prodReviews.isNotEmpty()) {
                                 OutlinedButton(
                                     onClick = { onClearComments(product.id) },
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.55f)),
                                     modifier = Modifier.testTag("clear_comments_${product.id}")
                                 ) {
-                                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Vaciar contenido")
+                                    Text("Vaciar contenido", color = Color.White)
                                 }
                             }
                         }
@@ -1210,17 +1336,19 @@ fun BusinessMyStoreTab(
                                     "Sin comentarios todavía."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFFE0ECFF)
                             )
                         } else {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 prodReviews.forEach { rev ->
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
-                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        color = Color(0xFF4287F5).copy(alpha = 0.50f),
+                                        contentColor = Color.White,
+                                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                                         modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Column(modifier = Modifier.padding(10.dp)) {
+                                        Column(modifier = Modifier.padding(12.dp)) {
                                             Row(
                                                 modifier = Modifier.fillMaxWidth(),
                                                 horizontalArrangement = Arrangement.SpaceBetween
@@ -1228,18 +1356,20 @@ fun BusinessMyStoreTab(
                                                 Text(
                                                     text = rev.authorName,
                                                     style = MaterialTheme.typography.labelMedium,
+                                                    color = Color.White,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                                 Text(
                                                     text = "★".repeat(rev.rating),
                                                     style = MaterialTheme.typography.labelMedium,
-                                                    color = Color(0xFFFFB300)
+                                                    color = Color(0xFFFFD54F)
                                                 )
                                             }
                                             if (rev.comment.isNotBlank()) {
                                                 Text(
                                                     text = rev.comment,
-                                                    style = MaterialTheme.typography.bodySmall
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = Color(0xFFF0F6FF)
                                                 )
                                             }
                                         }

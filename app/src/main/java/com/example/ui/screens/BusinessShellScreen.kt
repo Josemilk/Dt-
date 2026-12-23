@@ -109,14 +109,15 @@ import com.example.data.local.JobOfferEntity
 import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.CategoryPickerField
 import com.example.ui.components.CubanPhoneField
+import com.example.ui.components.EcosystemBackground
 import com.example.ui.components.LocationShareCard
-import com.example.ui.components.MqttStatusPill
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.TermsAndConditionsDialog
 import com.example.ui.components.extractEightCubanDigits
 import com.example.ui.components.formatCubanPhone
 import com.example.ui.components.formatDateTime
 import com.example.ui.theme.AlertRed
+import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
 import com.example.util.ExternalIntents
 import com.example.util.ImageStorageHelper
@@ -149,7 +150,6 @@ fun BusinessEcosystemScreen(
     val ratingHistory by viewModel.ownStoreRatingHistory.collectAsStateWithLifecycle()
     val notifications by viewModel.businessNotifications.collectAsStateWithLifecycle()
     val unreadCount by viewModel.businessUnreadCount.collectAsStateWithLifecycle()
-    val mqttState by viewModel.mqttState.collectAsStateWithLifecycle()
 
     // Default principal tab is Ofertas as requested
     var selectedTab by rememberSaveable { mutableStateOf(BusinessTab.OFFERS) }
@@ -253,7 +253,10 @@ fun BusinessEcosystemScreen(
         }
     }
 
+    EcosystemBackground {
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -275,10 +278,6 @@ fun BusinessEcosystemScreen(
                     }
                 },
                 actions = {
-                    MqttStatusPill(
-                        state = mqttState,
-                        onRetry = { viewModel.reconnectMqtt() }
-                    )
                     IconButton(
                         onClick = { showSettings = true },
                         modifier = Modifier.testTag("business_settings_button")
@@ -290,13 +289,15 @@ fun BusinessEcosystemScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = DtoMidnightNavy.copy(alpha = 0.78f),
+                    titleContentColor = Color.White,
+                    actionIconContentColor = Color.White
                 )
             )
         },
         bottomBar = {
             NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = DtoMidnightNavy.copy(alpha = 0.88f)
             ) {
                 NavigationBarItem(
                     selected = selectedTab == BusinessTab.MY_STORE,
@@ -523,6 +524,7 @@ fun BusinessEcosystemScreen(
             )
         }
     }
+    }
 }
 
 @Composable
@@ -590,6 +592,7 @@ private fun BusinessHistoryTab(
             Text(
                 text = "Ofertas cerradas (${cancelledOffers.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.CenterVertically)
             )
@@ -621,13 +624,13 @@ private fun BusinessHistoryTab(
                     Icon(
                         Icons.Outlined.History,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = Color(0xFFB3D4FF),
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
                         text = "Las ofertas canceladas por plaza ocupada aparecerán aquí.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -641,8 +644,11 @@ private fun BusinessHistoryTab(
                 items(cancelledOffers, key = { it.id }) { offer ->
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                            contentColor = Color.White
+                        ),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -658,16 +664,18 @@ private fun BusinessHistoryTab(
                                 Text(
                                     text = offer.title,
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(8.dp),
-                                    color = MaterialTheme.colorScheme.secondaryContainer
+                                    color = Color(0xFF0A245C).copy(alpha = 0.65f)
                                 ) {
                                     Text(
                                         text = "Plaza ocupada",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.secondary,
+                                        color = Color(0xFFB8EC2E),
+                                        fontWeight = FontWeight.Bold,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                                     )
                                 }
@@ -675,18 +683,19 @@ private fun BusinessHistoryTab(
                             Text(
                                 text = "Creada: ${formatDateTime(offer.createdAt)}",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = Color(0xFFE0ECFF)
                             )
                             offer.cancelledAt?.let {
                                 Text(
                                     text = "Cerrada: ${formatDateTime(it)}",
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = Color(0xFFE0ECFF)
                                 )
                             }
                             Text(
                                 text = "${offer.address} • Tel: ${offer.phone}",
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White
                             )
                         }
                     }
@@ -719,6 +728,7 @@ private fun BusinessNotificationsTab(
             Text(
                 text = "Notificaciones (${notifications.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.CenterVertically)
             )
@@ -750,13 +760,13 @@ private fun BusinessNotificationsTab(
                     Icon(
                         Icons.Outlined.Notifications,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = Color(0xFFB3D4FF),
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
                         text = "No tienes notificaciones de valoraciones o comentarios.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -774,17 +784,18 @@ private fun BusinessNotificationsTab(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
-                                isAccountDeletionNotif -> AlertRed.copy(alpha = 0.08f)
-                                notif.isRead -> MaterialTheme.colorScheme.surface
-                                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                            }
+                                isAccountDeletionNotif -> AlertRed.copy(alpha = 0.18f)
+                                notif.isRead -> Color(0xFF1E4FA8).copy(alpha = 0.72f)
+                                else -> Color(0xFF2869D6).copy(alpha = 0.80f)
+                            },
+                            contentColor = Color.White
                         ),
                         border = BorderStroke(
                             1.dp,
                             when {
                                 isAccountDeletionNotif -> AlertRed
-                                notif.isRead -> MaterialTheme.colorScheme.outline
-                                else -> MaterialTheme.colorScheme.primary
+                                notif.isRead -> Color.White.copy(alpha = 0.28f)
+                                else -> Color.White.copy(alpha = 0.45f)
                             }
                         )
                     ) {
@@ -803,7 +814,7 @@ private fun BusinessNotificationsTab(
                                     text = notif.title,
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isAccountDeletionNotif) AlertRed else Color.Unspecified,
+                                    color = if (isAccountDeletionNotif) Color(0xFFFFB4AB) else Color.White,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (!notif.isRead) {
@@ -822,7 +833,8 @@ private fun BusinessNotificationsTab(
                             }
                             Text(
                                 text = notif.message,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFE0ECFF)
                             )
                             if (isAccountDeletionNotif && hasPendingAccountDeletion) {
                                 Button(
@@ -908,7 +920,10 @@ private fun BusinessSettingsScreen(
         }
     }
 
+    EcosystemBackground {
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
@@ -917,7 +932,12 @@ private fun BusinessSettingsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = DtoMidnightNavy.copy(alpha = 0.78f),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White
+                )
             )
         }
     ) { padding ->
@@ -1034,32 +1054,6 @@ private fun BusinessSettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (business.connectionLink.isNotBlank()) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Column(
-                            modifier = Modifier.padding(12.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Text(
-                                text = "Enlace único de conexión MQTT TLS",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = business.connectionLink,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
                 if (errorMsg != null) {
                     Text(
                         text = errorMsg!!,
@@ -1095,9 +1089,10 @@ private fun BusinessSettingsScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                        containerColor = Color(0xFF1A4B9E).copy(alpha = 0.80f),
+                        contentColor = Color.White
                     ),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -1111,18 +1106,19 @@ private fun BusinessSettingsScreen(
                             Icon(
                                 imageVector = Icons.Filled.Email,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
+                                tint = Color.White
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = "Soporte técnico",
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = ExternalIntents.SUPPORT_EMAIL,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.primary,
+                                    color = Color(0xFFE0EEFF),
                                     fontWeight = FontWeight.Medium
                                 )
                             }
@@ -1135,14 +1131,27 @@ private fun BusinessSettingsScreen(
                                     senderName = name
                                 )
                             },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF1976F3),
+                                contentColor = Color.White
+                            ),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .testTag("biz_support_email_button")
                         ) {
-                            Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(
+                                Icons.Filled.Email,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
                             Spacer(Modifier.width(8.dp))
-                            Text("Contactar soporte por correo")
+                            Text(
+                                "Contactar soporte por correo",
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
                     }
                 }
@@ -1178,8 +1187,8 @@ private fun BusinessSettingsScreen(
                         .coerceAtLeast(1L)
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = AlertRed.copy(alpha = 0.08f)),
-                        border = BorderStroke(1.dp, AlertRed.copy(alpha = 0.5f)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFD6E9FF)),
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD)),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -1190,21 +1199,25 @@ private fun BusinessSettingsScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = AlertRed)
+                                Icon(Icons.Filled.WarningAmber, contentDescription = null, tint = Color(0xFFB91C1C))
                                 Text(
                                     text = "Cuenta programada para eliminación ($daysLeft días restantes)",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
-                                    color = AlertRed
+                                    color = Color(0xFFB91C1C)
                                 )
                             }
                             Text(
                                 text = CubaConectaRepository.ACCOUNT_DELETION_MESSAGE,
-                                style = MaterialTheme.typography.bodySmall
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF081B4B)
                             )
                             Button(
                                 onClick = onRestoreAccount,
-                                colors = ButtonDefaults.buttonColors(containerColor = EmeraldTertiary),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldTertiary,
+                                    contentColor = Color.White
+                                ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1217,24 +1230,38 @@ private fun BusinessSettingsScreen(
                         }
                     }
                 } else {
-                    OutlinedButton(
+                    Button(
                         onClick = onRequestDeleteAccount,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed),
-                        border = BorderStroke(1.dp, AlertRed),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFD6E9FF),
+                            contentColor = Color(0xFFB91C1C)
+                        ),
+                        border = BorderStroke(1.dp, Color(0xFF93C5FD)),
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .height(50.dp)
                             .testTag("biz_delete_account_button")
                     ) {
-                        Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.DeleteForever,
+                            contentDescription = null,
+                            tint = Color(0xFFB91C1C),
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("Eliminar cuenta", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Eliminar cuenta",
+                            color = Color(0xFFB91C1C),
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
 
                 Spacer(Modifier.height(16.dp))
             }
         }
+    }
     }
 
     if (showTerms) {

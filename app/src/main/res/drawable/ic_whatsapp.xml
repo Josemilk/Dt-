@@ -1,0 +1,22 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Classic WhatsApp green circular background -->
+    <path
+        android:fillColor="#25D366"
+        android:pathData="M12,0.5C18.35,0.5 23.5,5.65 23.5,12C23.5,18.35 18.35,23.5 12,23.5C5.65,23.5 0.5,18.35 0.5,12C0.5,5.65 5.65,0.5 12,0.5Z" />
+    <!-- Outer white speech bubble with bottom-left tail -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M5.67,15.27A7.4,7.4 0,1 1,8.73 18.33L4.7,19.4Z" />
+    <!-- Inner WhatsApp green fill to form crisp white ring -->
+    <path
+        android:fillColor="#25D366"
+        android:pathData="M6.96,14.83A6.05,6.05 0,1 1,9.18 17.04L6.35,17.73Z" />
+    <!-- Classic white telephone handset -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9.6,8.5C9.3,8.5 9.0,8.65 8.85,8.85L8.55,9.25C8.25,9.65 8.25,10.25 8.55,10.85C9.35,12.55 11.45,14.65 13.15,15.45C13.75,15.75 14.35,15.75 14.75,15.45L15.15,15.15C15.45,14.9 15.65,14.45 15.5,14.05C15.35,13.75 14.4,13.25 14.0,13.1C13.7,12.98 13.5,13.1 13.25,13.4L12.85,13.85C12.6,14.05 11.5,13.5 10.85,12.85C10.2,12.2 9.95,11.4 10.15,11.15L10.6,10.75C10.85,10.5 10.98,10.25 10.85,9.95C10.7,9.55 10.2,8.65 9.9,8.55C9.78,8.5 9.68,8.5 9.6,8.5Z" />
+</vector>

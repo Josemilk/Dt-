@@ -16,8 +16,8 @@ private val DarkColorScheme = darkColorScheme(
     primaryContainer = CobaltPrimary,
     onPrimaryContainer = Color(0xFFDCE9FF),
     secondary = CoralSecondaryLight,
-    onSecondary = Color(0xFF3E1800),
-    secondaryContainer = Color(0xFF7A3400),
+    onSecondary = Color(0xFF041C47),
+    secondaryContainer = Color(0xFF123B8C),
     onSecondaryContainer = CoralContainer,
     tertiary = Color(0xFF4FD8C6),
     onTertiary = Color(0xFF003730),
@@ -67,7 +67,7 @@ val AppShapes = Shapes(
 
 @Composable
 fun CubaConectaTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

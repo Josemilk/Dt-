@@ -112,12 +112,14 @@ import com.example.data.local.UserProfileEntity
 import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.ContactActionRow
 import com.example.ui.components.CubanPhoneField
+import com.example.ui.components.EcosystemBackground
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.TermsAndConditionsDialog
 import com.example.ui.components.extractEightCubanDigits
 import com.example.ui.components.formatCubanPhone
 import com.example.ui.components.formatDateTime
 import com.example.ui.theme.AlertRed
+import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
 import com.example.util.ExternalIntents
 import kotlinx.coroutines.launch
@@ -204,7 +206,10 @@ fun UserEcosystemScreen(
         }
     }
 
+    EcosystemBackground {
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
@@ -226,12 +231,13 @@ fun UserEcosystemScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = DtoMidnightNavy.copy(alpha = 0.78f),
+                    titleContentColor = Color.White
                 )
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
+            NavigationBar(containerColor = DtoMidnightNavy.copy(alpha = 0.88f)) {
                 NavigationBarItem(
                     selected = selectedTab == UserTab.OFFERS,
                     onClick = { navigateToTab(UserTab.OFFERS) },
@@ -310,8 +316,10 @@ fun UserEcosystemScreen(
         ) {
             when (selectedTab) {
                 UserTab.OFFERS -> UserOffersTab(
+                    viewModel = viewModel,
                     allBusinesses = allBusinesses,
                     allOffers = allOffers,
+                    allProducts = allProducts,
                     followedBusinessIds = followedIds.toSet(),
                     isRefreshing = isRefreshing,
                     onRefresh = {
@@ -331,16 +339,16 @@ fun UserEcosystemScreen(
                             scope.launch { snackbarHostState.showSnackbar("Dejaste de seguir a ${biz.name}") }
                         }
                     },
-                    onFollowAllBusinesses = {
-                        viewModel.followAllBusinesses(allBusinesses) {
-                            scope.launch {
-                                snackbarHostState.showSnackbar("Conectado a todas las empresas (${allBusinesses.size})")
-                            }
-                        }
-                    },
                     onSaveOfferToHistory = { offer ->
                         viewModel.saveOfferToHistory(offer)
                         scope.launch { snackbarHostState.showSnackbar("Oferta guardada en Historial") }
+                    },
+                    onSaveProductToHistory = { product ->
+                        viewModel.saveProductToHistory(product)
+                        scope.launch { snackbarHostState.showSnackbar("Producto guardado en Historial") }
+                    },
+                    onReviewSubmitted = {
+                        scope.launch { snackbarHostState.showSnackbar("¡Gracias por tu valoración y comentario!") }
                     }
                 )
                 UserTab.IN_STORE -> UserInStoreTab(
@@ -409,6 +417,7 @@ fun UserEcosystemScreen(
             }
         }
     }
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -433,6 +442,7 @@ private fun UserHistoryTab(
             Text(
                 text = "Elementos guardados (${items.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.CenterVertically)
             )
@@ -464,13 +474,13 @@ private fun UserHistoryTab(
                     Icon(
                         Icons.Filled.Bookmark,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = Color(0xFFB3D4FF),
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
                         text = "Guarda ofertas laborales o productos para revisarlos luego.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -484,8 +494,11 @@ private fun UserHistoryTab(
                 items(items, key = { it.id }) { saved ->
                     Card(
                         shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        colors = CardDefaults.cardColors(
+                            containerColor = Color(0xFF235BC4).copy(alpha = 0.74f),
+                            contentColor = Color.White
+                        ),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -511,15 +524,13 @@ private fun UserHistoryTab(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
-                                        color = if (saved.itemType == "OFFER") {
-                                            MaterialTheme.colorScheme.primaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.secondaryContainer
-                                        }
+                                        color = Color(0xFF0A245C).copy(alpha = 0.65f)
                                     ) {
                                         Text(
                                             text = saved.badgeText,
                                             style = MaterialTheme.typography.labelSmall,
+                                            color = Color(0xFFB8EC2E),
+                                            fontWeight = FontWeight.Bold,
                                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                                         )
                                     }
@@ -527,23 +538,25 @@ private fun UserHistoryTab(
                                     Text(
                                         text = saved.title,
                                         style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = saved.businessName,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.primary
+                                        color = Color(0xFFB3D4FF)
                                     )
                                 }
                                 IconButton(onClick = { onDeleteItem(saved.id) }) {
-                                    Icon(Icons.Filled.Delete, contentDescription = "Eliminar", tint = AlertRed)
+                                    Icon(Icons.Filled.Delete, contentDescription = "Eliminar", tint = Color(0xFFFFB4AB))
                                 }
                             }
 
                             if (saved.subtitle.isNotBlank()) {
                                 Text(
                                     text = saved.subtitle,
-                                    style = MaterialTheme.typography.bodySmall
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color(0xFFE0ECFF)
                                 )
                             }
 
@@ -604,6 +617,7 @@ private fun UserNotificationsTab(
             Text(
                 text = "Alertas de empleo (${notifications.size})",
                 style = MaterialTheme.typography.titleMedium,
+                color = Color.White,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.CenterVertically)
             )
@@ -635,13 +649,13 @@ private fun UserNotificationsTab(
                     Icon(
                         Icons.Outlined.Notifications,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = Color(0xFFB3D4FF),
                         modifier = Modifier.size(56.dp)
                     )
                     Text(
                         text = "Activa alertas de empleo en Ajustes para recibir avisos aquí.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         textAlign = TextAlign.Center
                     )
                 }
@@ -661,14 +675,15 @@ private fun UserNotificationsTab(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = if (notif.isRead) {
-                                MaterialTheme.colorScheme.surface
+                                Color(0xFF1E4FA8).copy(alpha = 0.72f)
                             } else {
-                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f)
-                            }
+                                Color(0xFF2869D6).copy(alpha = 0.80f)
+                            },
+                            contentColor = Color.White
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (notif.isRead) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.secondary
+                            if (notif.isRead) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.48f)
                         )
                     ) {
                         Column(
@@ -685,6 +700,7 @@ private fun UserNotificationsTab(
                                 Text(
                                     text = notif.title,
                                     style = MaterialTheme.typography.titleSmall,
+                                    color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -704,7 +720,8 @@ private fun UserNotificationsTab(
                             }
                             Text(
                                 text = notif.message,
-                                style = MaterialTheme.typography.bodyMedium
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = Color(0xFFE0ECFF)
                             )
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -832,8 +849,11 @@ private fun UserSettingsTab(
             // Job Alerts Configuration Card
             Card(
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = EmeraldTertiary.copy(alpha = 0.08f)),
-                border = BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.35f))
+                colors = CardDefaults.cardColors(
+                    containerColor = EmeraldTertiary.copy(alpha = 0.14f),
+                    contentColor = Color.White
+                ),
+                border = BorderStroke(1.dp, EmeraldTertiary.copy(alpha = 0.45f))
             ) {
                 Column(
                     modifier = Modifier.padding(16.dp),
@@ -958,9 +978,10 @@ private fun UserSettingsTab(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f)
+                    containerColor = Color(0xFF1A4B9E).copy(alpha = 0.80f),
+                    contentColor = Color.White
                 ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.3f)),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -974,18 +995,19 @@ private fun UserSettingsTab(
                         Icon(
                             imageVector = Icons.Filled.Email,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = Color.White
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Soporte técnico",
                                 style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = ExternalIntents.SUPPORT_EMAIL,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.primary,
+                                color = Color(0xFFE0EEFF),
                                 fontWeight = FontWeight.Medium
                             )
                         }
@@ -998,14 +1020,27 @@ private fun UserSettingsTab(
                                 senderName = name
                             )
                         },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFF1976F3),
+                            contentColor = Color.White
+                        ),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("user_support_email_button")
                     ) {
-                        Icon(Icons.Filled.Email, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(
+                            Icons.Filled.Email,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp)
+                        )
                         Spacer(Modifier.width(8.dp))
-                        Text("Contactar soporte por correo")
+                        Text(
+                            "Contactar soporte por correo",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -1036,18 +1071,31 @@ private fun UserSettingsTab(
 
             HorizontalDivider()
 
-            OutlinedButton(
+            Button(
                 onClick = { showDeleteConfirm = true },
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = AlertRed),
-                border = BorderStroke(1.dp, AlertRed),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFD6E9FF),
+                    contentColor = Color(0xFFB91C1C)
+                ),
+                border = BorderStroke(1.dp, Color(0xFF93C5FD)),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(50.dp)
                     .testTag("user_delete_account_button")
             ) {
-                Icon(Icons.Filled.DeleteForever, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    Icons.Filled.DeleteForever,
+                    contentDescription = null,
+                    tint = Color(0xFFB91C1C),
+                    modifier = Modifier.size(18.dp)
+                )
                 Spacer(Modifier.width(8.dp))
-                Text("Eliminar cuenta", fontWeight = FontWeight.Bold)
+                Text(
+                    "Eliminar cuenta",
+                    color = Color(0xFFB91C1C),
+                    fontWeight = FontWeight.Bold
+                )
             }
 
             Spacer(Modifier.height(16.dp))
@@ -1104,7 +1152,10 @@ private fun JobAlertBusinessPickerScreen(
         }
     }
 
+    EcosystemBackground {
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onBackground,
         contentWindowInsets = WindowInsets.safeDrawing,
         topBar = {
             TopAppBar(
@@ -1113,7 +1164,12 @@ private fun JobAlertBusinessPickerScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Volver")
                     }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = DtoMidnightNavy.copy(alpha = 0.78f),
+                    titleContentColor = Color.White,
+                    navigationIconContentColor = Color.White
+                )
             )
         }
     ) { padding ->
@@ -1127,7 +1183,7 @@ private fun JobAlertBusinessPickerScreen(
             Text(
                 text = "Selecciona una o varias empresas. Te notificaremos cuando publiquen una nueva oferta laboral.",
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = Color(0xFFE0ECFF)
             )
 
             if (allBusinesses.isEmpty()) {
@@ -1139,9 +1195,9 @@ private fun JobAlertBusinessPickerScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "Aún no se han descubierto empresas en red o localmente.",
+                        text = "Aún no se han descubierto empresas registradas.",
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFE0ECFF),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(24.dp)
                     )
@@ -1161,14 +1217,15 @@ private fun JobAlertBusinessPickerScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isChecked) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                                    Color(0xFF2869D6).copy(alpha = 0.80f)
                                 } else {
-                                    MaterialTheme.colorScheme.surface
-                                }
+                                    Color(0xFF1E4FA8).copy(alpha = 0.72f)
+                                },
+                                contentColor = Color.White
                             ),
                             border = BorderStroke(
                                 1.dp,
-                                if (isChecked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                                if (isChecked) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.30f)
                             )
                         ) {
                             Row(
@@ -1192,12 +1249,13 @@ private fun JobAlertBusinessPickerScreen(
                                     Text(
                                         text = biz.name,
                                         style = MaterialTheme.typography.titleSmall,
+                                        color = Color.White,
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
                                         text = "${biz.category} • ${biz.municipality}, ${biz.province}",
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = Color(0xFFE0ECFF)
                                     )
                                 }
                             }
@@ -1220,5 +1278,6 @@ private fun JobAlertBusinessPickerScreen(
                 Text("Guardar alertas (${selectedIds.size})", fontWeight = FontWeight.Bold)
             }
         }
+    }
     }
 }
