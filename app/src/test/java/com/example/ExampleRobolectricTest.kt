@@ -134,5 +134,173 @@ class ExampleRobolectricTest {
             db.close()
         }
     }
+
+    @Test
+    fun `province matching is accent and case insensitive`() {
+        assertEquals("pinar_del_rio", com.example.data.CubaGeography.provinceSlug("Pinar del Río"))
+        assertTrue(com.example.data.CubaGeography.sameProvince("Pinar del Rio", "Pinar del Río"))
+        assertTrue(!com.example.data.CubaGeography.sameProvince("Pinar del Río", "La Habana"))
+    }
+
+    @Test
+    fun `offline business registration queues with province topic, deduplicates edits, and flushes on reconnect`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        var online = false
+        val publishedTopics = mutableListOf<String>()
+        val fakeMqtt = object : MqttTlsManager(scope) {
+            override fun isConnected(): Boolean = online
+            override fun connectIfNeeded() = Unit
+            override suspend fun refreshSubscriptions() = Unit
+            override suspend fun publishNow(topic: String, json: String, retained: Boolean): Boolean {
+                if (!online) return false
+                publishedTopics.add(topic)
+                return true
+            }
+        }
+
+        val repo = CubaConectaRepository(
+            context = context,
+            db = db,
+            mqttManager = fakeMqtt,
+            pushNotifier = LocalPushNotifier(context),
+            appScope = scope
+        )
+
+        try {
+            // Register business while offline
+            val biz = repo.saveOwnBusiness(
+                name = "Bodega Viñales",
+                province = "Pinar del Río",
+                municipality = "Viñales",
+                address = "Calle Salvador Cisneros #5",
+                latitude = 22.61,
+                longitude = -83.71,
+                phone = "+53 51112233",
+                category = "Comercio de venta de alimentos",
+                description = "Víveres frescos",
+                imagePath = null
+            )
+
+            val pendingAfterCreate = repo.getPendingSyncOperations()
+            assertEquals(2, pendingAfterCreate.size)
+            assertTrue(
+                pendingAfterCreate.any {
+                    it.topic == "cubaconecta/v1/provinces/pinar_del_rio/businesses/${biz.id}/profile"
+                }
+            )
+
+            // Update same business while still offline -> should deduplicate cleanly
+            repo.saveOwnBusiness(
+                name = "Bodega Viñales Plus",
+                province = "Pinar del Río",
+                municipality = "Viñales",
+                address = "Calle Salvador Cisneros #5",
+                latitude = 22.61,
+                longitude = -83.71,
+                phone = "+53 51112233",
+                category = "Comercio de venta de alimentos",
+                description = "Víveres y frutas",
+                imagePath = null
+            )
+
+            val pendingAfterEdit = repo.getPendingSyncOperations()
+            assertEquals(2, pendingAfterEdit.size)
+            assertTrue(pendingAfterEdit.all { it.payloadJson.contains("Bodega Viñales Plus") })
+            assertTrue(publishedTopics.isEmpty())
+
+            // Connection returns -> flush uploads both queued topics and clears queue
+            online = true
+            val flushed = repo.flushPendingSyncQueue()
+            assertEquals(2, flushed)
+            assertTrue(repo.getPendingSyncOperations().isEmpty())
+            assertTrue(
+                publishedTopics.contains(
+                    "cubaconecta/v1/provinces/pinar_del_rio/businesses/${biz.id}/profile"
+                )
+            )
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    @Test
+    fun `remote business profiles persist only for the user registered province`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val fakeMqtt = object : MqttTlsManager(scope) {
+            override fun isConnected(): Boolean = false
+            override fun connectIfNeeded() = Unit
+            override suspend fun refreshSubscriptions() = Unit
+            override suspend fun publishNow(topic: String, json: String, retained: Boolean): Boolean = false
+        }
+        val repo = CubaConectaRepository(
+            context = context,
+            db = db,
+            mqttManager = fakeMqtt,
+            pushNotifier = LocalPushNotifier(context),
+            appScope = scope
+        )
+
+        try {
+            repo.saveUserProfile(
+                name = "Laura",
+                province = "Pinar del Río",
+                municipality = "Viñales",
+                phone = "+53 54445566",
+                profession = "Dependienta"
+            )
+
+            // Same province -> permanently saved
+            repo.onRemoteBusinessProfile(
+                com.example.data.mqtt.BusinessPayload(
+                    id = "biz_pinar",
+                    name = "Mercado Pinar",
+                    province = "Pinar del Rio",
+                    municipality = "Pinar del Río",
+                    address = "Martí #10",
+                    latitude = null,
+                    longitude = null,
+                    phone = "+53 50000001",
+                    category = "Comercio de venta de alimentos",
+                    description = "Alimentos",
+                    updatedAt = 1_700_000_000_000L
+                )
+            )
+
+            // Different province -> ignored
+            repo.onRemoteBusinessProfile(
+                com.example.data.mqtt.BusinessPayload(
+                    id = "biz_habana",
+                    name = "Tienda Habana",
+                    province = "La Habana",
+                    municipality = "Playa",
+                    address = "5ta Avenida",
+                    latitude = null,
+                    longitude = null,
+                    phone = "+53 50000002",
+                    category = "Comercio de venta de alimentos",
+                    description = "Alimentos",
+                    updatedAt = 1_700_000_000_000L
+                )
+            )
+
+            val saved = repo.observeAllBusinesses().first()
+            assertEquals(1, saved.size)
+            assertEquals("biz_pinar", saved.first().id)
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
 }
+
 

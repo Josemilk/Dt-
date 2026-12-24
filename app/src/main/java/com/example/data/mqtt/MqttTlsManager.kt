@@ -1,6 +1,7 @@
 package com.example.data.mqtt
 
 import android.util.Log
+import com.example.data.CubaGeography
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import kotlinx.coroutines.CoroutineScope
@@ -11,6 +12,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.MqttCallbackExtended
 import org.eclipse.paho.client.mqttv3.MqttClient
@@ -34,7 +36,7 @@ interface MqttIncomingListener {
     suspend fun onRemoteProductInteraction(payload: ProductInteractionPayload)
 }
 
-class MqttTlsManager(
+open class MqttTlsManager(
     private val scope: CoroutineScope,
     private val brokerUri: String = DEFAULT_TLS_BROKER
 ) {
@@ -52,12 +54,18 @@ class MqttTlsManager(
 
     private var client: MqttClient? = null
     private var incomingListener: MqttIncomingListener? = null
+    private var onConnectedCallback: (() -> Unit)? = null
     private var ownBusinessId: String? = null
+    private var userProvince: String? = null
     private val followedBusinessIds = mutableSetOf<String>()
     private var connectJob: Job? = null
 
     fun setIncomingListener(listener: MqttIncomingListener) {
         incomingListener = listener
+    }
+
+    fun setOnConnectedCallback(callback: () -> Unit) {
+        onConnectedCallback = callback
     }
 
     fun updateOwnBusinessId(businessId: String?) {
@@ -66,6 +74,17 @@ class MqttTlsManager(
         if (businessId != null && businessId != previous && client?.isConnected == true) {
             scope.launch(Dispatchers.IO) {
                 subscribeBusinessInteractions(businessId)
+            }
+        }
+    }
+
+    fun updateUserProvince(province: String?) {
+        val normalized = province?.trim()?.takeIf { it.isNotBlank() }
+        val previous = userProvince
+        userProvince = normalized
+        if (normalized != null && !CubaGeography.sameProvince(normalized, previous) && client?.isConnected == true) {
+            scope.launch(Dispatchers.IO) {
+                subscribeProvinceTopics(normalized)
             }
         }
     }
@@ -95,7 +114,9 @@ class MqttTlsManager(
         }
     }
 
-    fun connectIfNeeded() {
+    open fun isConnected(): Boolean = client?.isConnected == true
+
+    open fun connectIfNeeded() {
         if (client?.isConnected == true || _connectionState.value is MqttConnectionState.Connecting) return
         connectJob?.cancel()
         connectJob = scope.launch(Dispatchers.IO) {
@@ -108,6 +129,7 @@ class MqttTlsManager(
                         _connectionState.value = MqttConnectionState.Connected
                         scope.launch(Dispatchers.IO) {
                             subscribeAllTopics()
+                            onConnectedCallback?.invoke()
                         }
                     }
 
@@ -136,6 +158,7 @@ class MqttTlsManager(
                 client = mqttClient
                 _connectionState.value = MqttConnectionState.Connected
                 subscribeAllTopics()
+                onConnectedCallback?.invoke()
             } catch (e: Exception) {
                 Log.w(TAG, "MQTT TLS connection error: ${e.message}")
                 _connectionState.value = MqttConnectionState.Error(e.message ?: "Sin conexión TLS")
@@ -147,10 +170,11 @@ class MqttTlsManager(
         }
     }
 
-    suspend fun refreshSubscriptions() {
-        kotlinx.coroutines.withContext(Dispatchers.IO) {
+    open suspend fun refreshSubscriptions() {
+        withContext(Dispatchers.IO) {
             if (client?.isConnected == true) {
                 subscribeAllTopics()
+                onConnectedCallback?.invoke()
             } else {
                 connectIfNeeded()
             }
@@ -162,7 +186,9 @@ class MqttTlsManager(
         try {
             val activeClient = client ?: return
             if (!activeClient.isConnected) return
-            // Discovery topic for registered businesses
+            // Province-scoped discovery topic for businesses registered in the user's province
+            userProvince?.let { subscribeProvinceTopics(it) }
+            // Legacy bridge discovery topic so previously registered businesses also sync
             activeClient.subscribe("$TOPIC_PREFIX/businesses/+/profile", 1)
             activeClient.subscribe("$TOPIC_PREFIX/businesses/+/offers/+", 1)
             activeClient.subscribe("$TOPIC_PREFIX/businesses/+/products/+", 1)
@@ -172,6 +198,19 @@ class MqttTlsManager(
             ownBusinessId?.let { subscribeBusinessInteractions(it) }
         } catch (e: Exception) {
             Log.w(TAG, "MQTT subscribe error: ${e.message}")
+        }
+    }
+
+    private fun subscribeProvinceTopics(province: String) {
+        try {
+            val activeClient = client ?: return
+            if (!activeClient.isConnected) return
+            val slug = CubaGeography.provinceSlug(province)
+            activeClient.subscribe("$TOPIC_PREFIX/provinces/$slug/businesses/+/profile", 1)
+            activeClient.subscribe("$TOPIC_PREFIX/provinces/$slug/businesses/+/offers/+", 1)
+            activeClient.subscribe("$TOPIC_PREFIX/provinces/$slug/businesses/+/products/+", 1)
+        } catch (e: Exception) {
+            Log.w(TAG, "MQTT province subscribe error: ${e.message}")
         }
     }
 
@@ -219,32 +258,14 @@ class MqttTlsManager(
         }
     }
 
-    fun publishBusinessProfile(payload: BusinessPayload) {
-        val json = businessAdapter.toJson(payload)
-        publish("$TOPIC_PREFIX/businesses/${payload.id}/profile", json, retained = true)
-    }
+    fun encodeBusinessPayload(payload: BusinessPayload): String = businessAdapter.toJson(payload)
+    fun encodeJobOfferPayload(payload: JobOfferPayload): String = offerAdapter.toJson(payload)
+    fun encodeProductPayload(payload: ProductPayload): String = productAdapter.toJson(payload)
+    fun encodeInteractionPayload(payload: ProductInteractionPayload): String = interactionAdapter.toJson(payload)
 
-    fun publishJobOffer(payload: JobOfferPayload) {
-        val json = offerAdapter.toJson(payload)
-        publish("$TOPIC_PREFIX/businesses/${payload.businessId}/offers/${payload.id}", json, retained = true)
-    }
-
-    fun publishProduct(payload: ProductPayload) {
-        val json = productAdapter.toJson(payload)
-        publish("$TOPIC_PREFIX/businesses/${payload.businessId}/products/${payload.id}", json, retained = true)
-    }
-
-    fun publishInteraction(payload: ProductInteractionPayload) {
-        val json = interactionAdapter.toJson(payload)
-        publish("$TOPIC_PREFIX/businesses/${payload.businessId}/interactions", json, retained = false)
-    }
-
-    private fun publish(topic: String, json: String, retained: Boolean) {
-        scope.launch(Dispatchers.IO) {
+    open suspend fun publishNow(topic: String, json: String, retained: Boolean): Boolean =
+        withContext(Dispatchers.IO) {
             try {
-                if (client?.isConnected != true) {
-                    connectIfNeeded()
-                }
                 val activeClient = client
                 if (activeClient != null && activeClient.isConnected) {
                     val msg = MqttMessage(json.toByteArray(Charsets.UTF_8)).apply {
@@ -252,10 +273,45 @@ class MqttTlsManager(
                         isRetained = retained
                     }
                     activeClient.publish(topic, msg)
+                    true
+                } else {
+                    false
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "MQTT publish failed on $topic: ${e.message}")
+                false
             }
+        }
+
+    fun publishBusinessProfile(payload: BusinessPayload) {
+        val json = encodeBusinessPayload(payload)
+        publish(businessProfileTopic(payload.id), json, retained = true)
+        if (payload.province.isNotBlank()) {
+            publish(provinceBusinessProfileTopic(payload.province, payload.id), json, retained = true)
+        }
+    }
+
+    fun publishJobOffer(payload: JobOfferPayload) {
+        val json = encodeJobOfferPayload(payload)
+        publish(jobOfferTopic(payload.businessId, payload.id), json, retained = true)
+    }
+
+    fun publishProduct(payload: ProductPayload) {
+        val json = encodeProductPayload(payload)
+        publish(productTopic(payload.businessId, payload.id), json, retained = true)
+    }
+
+    fun publishInteraction(payload: ProductInteractionPayload) {
+        val json = encodeInteractionPayload(payload)
+        publish(interactionTopic(payload.businessId), json, retained = false)
+    }
+
+    private fun publish(topic: String, json: String, retained: Boolean) {
+        scope.launch(Dispatchers.IO) {
+            if (!isConnected()) {
+                connectIfNeeded()
+            }
+            publishNow(topic, json, retained)
         }
     }
 
@@ -263,5 +319,20 @@ class MqttTlsManager(
         private const val TAG = "MqttTlsManager"
         const val DEFAULT_TLS_BROKER = "ssl://broker.hivemq.com:8883"
         const val TOPIC_PREFIX = "cubaconecta/v1"
+
+        fun businessProfileTopic(businessId: String): String =
+            "$TOPIC_PREFIX/businesses/$businessId/profile"
+
+        fun provinceBusinessProfileTopic(province: String, businessId: String): String =
+            "$TOPIC_PREFIX/provinces/${CubaGeography.provinceSlug(province)}/businesses/$businessId/profile"
+
+        fun jobOfferTopic(businessId: String, offerId: String): String =
+            "$TOPIC_PREFIX/businesses/$businessId/offers/$offerId"
+
+        fun productTopic(businessId: String, productId: String): String =
+            "$TOPIC_PREFIX/businesses/$businessId/products/$productId"
+
+        fun interactionTopic(businessId: String): String =
+            "$TOPIC_PREFIX/businesses/$businessId/interactions"
     }
 }

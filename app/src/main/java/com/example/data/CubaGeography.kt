@@ -83,6 +83,20 @@ object CubaGeography {
 
     fun municipalitiesFor(province: String): List<String> =
         provincesAndMunicipalities[province].orEmpty()
+
+    fun provinceSlug(province: String): String {
+        val normalized = java.text.Normalizer.normalize(province.trim(), java.text.Normalizer.Form.NFD)
+            .replace("\\p{Mn}+".toRegex(), "")
+            .lowercase(java.util.Locale.ROOT)
+            .replace("[^a-z0-9]+".toRegex(), "_")
+            .trim('_')
+        return normalized.ifBlank { "sin_provincia" }
+    }
+
+    fun sameProvince(a: String?, b: String?): Boolean {
+        if (a.isNullOrBlank() || b.isNullOrBlank()) return false
+        return provinceSlug(a) == provinceSlug(b)
+    }
 }
 
 object AppCategories {

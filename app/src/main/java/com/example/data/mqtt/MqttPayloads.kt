@@ -35,7 +35,8 @@ data class JobOfferPayload(
     val phone: String,
     val createdAt: Long,
     val isCancelled: Boolean,
-    val cancelledAt: Long?
+    val cancelledAt: Long?,
+    val province: String = ""
 )
 
 @JsonClass(generateAdapter = true)
@@ -60,7 +61,8 @@ data class ProductPayload(
     val averageRating: Float,
     val isDeleted: Boolean,
     val createdAt: Long,
-    val updatedAt: Long
+    val updatedAt: Long,
+    val province: String = ""
 )
 
 @JsonClass(generateAdapter = true)

@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.material.icons.filled.WarningAmber
 import androidx.compose.material.icons.filled.Work
 import androidx.compose.material.icons.outlined.History
@@ -150,6 +151,7 @@ fun BusinessEcosystemScreen(
     val ratingHistory by viewModel.ownStoreRatingHistory.collectAsStateWithLifecycle()
     val notifications by viewModel.businessNotifications.collectAsStateWithLifecycle()
     val unreadCount by viewModel.businessUnreadCount.collectAsStateWithLifecycle()
+    val pendingSyncCount by viewModel.pendingSyncCount.collectAsStateWithLifecycle()
 
     // Default principal tab is Ofertas as requested
     var selectedTab by rememberSaveable { mutableStateOf(BusinessTab.OFFERS) }
@@ -200,7 +202,12 @@ fun BusinessEcosystemScreen(
                         imagePath = img,
                         onSaved = {
                             showSettings = false
-                            scope.launch { snackbarHostState.showSnackbar("Datos de empresa actualizados") }
+                            val msg = if (viewModel.pendingBusinessSyncCount.value > 0) {
+                                "Guardado en cola. Se actualizará automáticamente al recuperar conexión."
+                            } else {
+                                "Datos de empresa actualizados"
+                            }
+                            scope.launch { snackbarHostState.showSnackbar(msg) }
                         }
                     )
                 },
@@ -375,6 +382,53 @@ fun BusinessEcosystemScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            if (pendingSyncCount > 0) {
+                Surface(
+                    color = Color(0xFF1A4B9E).copy(alpha = 0.88f),
+                    border = BorderStroke(1.dp, Color(0xFFB8EC2E).copy(alpha = 0.55f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            Icons.Filled.Sync,
+                            contentDescription = null,
+                            tint = Color(0xFFB8EC2E),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = if (pendingSyncCount == 1) {
+                                "1 registro en cola • Se publicará al recuperar conexión"
+                            } else {
+                                "$pendingSyncCount cambios en cola • Se publicarán al recuperar conexión"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(
+                            onClick = { viewModel.syncPendingNow() },
+                            modifier = Modifier.testTag("retry_pending_sync_button")
+                        ) {
+                            Text(
+                                text = "Reintentar",
+                                color = Color(0xFFB8EC2E),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
             val scheduledAt = business?.deletionScheduledAt
             if (scheduledAt != null) {
                 val daysLeft = (((scheduledAt - System.currentTimeMillis()).coerceAtLeast(0L) + 86_399_999L) / 86_400_000L)

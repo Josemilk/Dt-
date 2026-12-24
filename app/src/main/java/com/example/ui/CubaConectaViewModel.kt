@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.CubaConectaApp
 import com.example.data.CubaConectaRepository
+import com.example.data.CubaGeography
 import com.example.data.local.AppNotificationEntity
 import com.example.data.local.BusinessEntity
 import com.example.data.local.FollowedBusinessEntity
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -86,11 +88,39 @@ class CubaConectaViewModel(application: Application) : AndroidViewModel(applicat
     val userProfile: StateFlow<UserProfileEntity?> = repo.observeUserProfile()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
 
+    val provinceBusinesses: StateFlow<List<BusinessEntity>> =
+        combine(allBusinesses, userProfile) { businesses, profile ->
+            val targetProvince = profile?.province
+            if (targetProvince.isNullOrBlank()) {
+                emptyList()
+            } else {
+                businesses.filter { CubaGeography.sameProvince(it.province, targetProvince) }
+            }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val allActiveOffers: StateFlow<List<JobOfferEntity>> = repo.observeAllActiveOffers()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
+    val provinceActiveOffers: StateFlow<List<JobOfferEntity>> =
+        combine(allActiveOffers, provinceBusinesses) { offers, businesses ->
+            val ids = businesses.map { it.id }.toSet()
+            offers.filter { it.businessId in ids }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
     val allProducts: StateFlow<List<ProductEntity>> = repo.observeAllProducts()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val provinceProducts: StateFlow<List<ProductEntity>> =
+        combine(allProducts, provinceBusinesses) { products, businesses ->
+            val ids = businesses.map { it.id }.toSet()
+            products.filter { it.businessId in ids }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val pendingSyncCount: StateFlow<Int> = repo.observePendingSyncCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
+
+    val pendingBusinessSyncCount: StateFlow<Int> = repo.observePendingBusinessSyncCount()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
 
     val jobAlertSubscriptions: StateFlow<List<JobAlertSubscriptionEntity>> =
         repo.observeJobAlertSubscriptions()
@@ -131,6 +161,13 @@ class CubaConectaViewModel(application: Application) : AndroidViewModel(applicat
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     fun reconnectMqtt() = repo.reconnectMqtt()
+
+    fun syncPendingNow() {
+        viewModelScope.launch {
+            repo.reconnectMqtt()
+            repo.flushPendingSyncQueue()
+        }
+    }
 
     fun saveOwnBusiness(
         name: String,

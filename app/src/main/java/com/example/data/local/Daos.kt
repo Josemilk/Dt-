@@ -212,3 +212,31 @@ interface FollowedBusinessDao {
     @Query("DELETE FROM followed_businesses")
     suspend fun clearAll()
 }
+
+@Dao
+interface PendingSyncDao {
+    @Query("SELECT * FROM pending_sync_operations ORDER BY createdAt ASC")
+    fun observePendingOperations(): Flow<List<PendingSyncOperationEntity>>
+
+    @Query("SELECT COUNT(*) FROM pending_sync_operations")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM pending_sync_operations WHERE entityType IN ('BUSINESS_PROFILE', 'BUSINESS_PROFILE_PROV')")
+    fun observePendingBusinessCount(): Flow<Int>
+
+    @Query("SELECT * FROM pending_sync_operations ORDER BY createdAt ASC")
+    suspend fun getPendingOperations(): List<PendingSyncOperationEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun enqueue(operation: PendingSyncOperationEntity)
+
+    @Query("DELETE FROM pending_sync_operations WHERE dedupeKey = :dedupeKey")
+    suspend fun deleteByKey(dedupeKey: String)
+
+    @Query("UPDATE pending_sync_operations SET attempts = attempts + 1, lastError = :error WHERE dedupeKey = :dedupeKey")
+    suspend fun recordFailure(dedupeKey: String, error: String)
+
+    @Query("DELETE FROM pending_sync_operations")
+    suspend fun clearAll()
+}
+

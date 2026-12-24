@@ -145,3 +145,18 @@ data class AppNotificationEntity(
     val isRead: Boolean = false,
     val createdAt: Long = System.currentTimeMillis()
 )
+
+@Entity(tableName = "pending_sync_operations")
+data class PendingSyncOperationEntity(
+    @PrimaryKey val dedupeKey: String,
+    val entityType: String, // "BUSINESS_PROFILE", "BUSINESS_PROFILE_PROV", "JOB_OFFER", "PRODUCT", "PRODUCT_INTERACTION"
+    val entityId: String,
+    val province: String = "",
+    val topic: String,
+    val payloadJson: String,
+    val retained: Boolean = true,
+    val createdAt: Long = System.currentTimeMillis(),
+    val attempts: Int = 0,
+    val lastError: String? = null
+)
+

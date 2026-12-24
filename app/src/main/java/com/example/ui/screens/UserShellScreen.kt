@@ -144,9 +144,10 @@ fun UserEcosystemScreen(
     val snackbarHostState = remember { SnackbarHostState() }
 
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
-    val allBusinesses by viewModel.allBusinesses.collectAsStateWithLifecycle()
-    val allOffers by viewModel.allActiveOffers.collectAsStateWithLifecycle()
-    val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
+    val allBusinesses by viewModel.provinceBusinesses.collectAsStateWithLifecycle()
+    val allOffers by viewModel.provinceActiveOffers.collectAsStateWithLifecycle()
+    val allProducts by viewModel.provinceProducts.collectAsStateWithLifecycle()
+    val userProvince = userProfile?.province.orEmpty()
     val savedHistory by viewModel.userSavedHistory.collectAsStateWithLifecycle()
     val notifications by viewModel.userNotifications.collectAsStateWithLifecycle()
     val unreadCount by viewModel.userUnreadCount.collectAsStateWithLifecycle()
@@ -157,6 +158,8 @@ fun UserEcosystemScreen(
     var selectedTab by rememberSaveable { mutableStateOf(UserTab.OFFERS) }
     val tabHistory = remember { mutableStateListOf<UserTab>() }
     var showAlertSelectorScreen by rememberSaveable { mutableStateOf(false) }
+    var highlightedBusinessId by rememberSaveable { mutableStateOf<String?>(null) }
+    var highlightedBusinessName by rememberSaveable { mutableStateOf<String?>(null) }
 
     fun navigateToTab(target: UserTab) {
         if (target != selectedTab) {
@@ -317,6 +320,7 @@ fun UserEcosystemScreen(
             when (selectedTab) {
                 UserTab.OFFERS -> UserOffersTab(
                     viewModel = viewModel,
+                    userProvince = userProvince,
                     allBusinesses = allBusinesses,
                     allOffers = allOffers,
                     allProducts = allProducts,
@@ -347,15 +351,27 @@ fun UserEcosystemScreen(
                         viewModel.saveProductToHistory(product)
                         scope.launch { snackbarHostState.showSnackbar("Producto guardado en Historial") }
                     },
+                    onOpenInGlobalStore = { biz ->
+                        highlightedBusinessId = biz.id
+                        highlightedBusinessName = biz.name
+                        navigateToTab(UserTab.IN_STORE)
+                    },
                     onReviewSubmitted = {
                         scope.launch { snackbarHostState.showSnackbar("¡Gracias por tu valoración y comentario!") }
                     }
                 )
                 UserTab.IN_STORE -> UserInStoreTab(
                     viewModel = viewModel,
+                    userProvince = userProvince,
                     allBusinesses = allBusinesses,
                     allProducts = allProducts,
                     followedBusinessIds = followedIds.toSet(),
+                    highlightedBusinessId = highlightedBusinessId,
+                    highlightedBusinessName = highlightedBusinessName,
+                    onClearHighlight = {
+                        highlightedBusinessId = null
+                        highlightedBusinessName = null
+                    },
                     isRefreshing = isRefreshing,
                     onRefresh = {
                         viewModel.refreshUserMarketplace {
@@ -367,7 +383,7 @@ fun UserEcosystemScreen(
                     onFollowAllBusinesses = {
                         viewModel.followAllBusinesses(allBusinesses) {
                             scope.launch {
-                                snackbarHostState.showSnackbar("Conectado a todas las empresas (${allBusinesses.size})")
+                                snackbarHostState.showSnackbar("Conectado a las empresas de $userProvince (${allBusinesses.size})")
                             }
                         }
                     },

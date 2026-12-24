@@ -1,12 +1,16 @@
 package com.example.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.util.Log
 import com.example.data.local.AppDatabase
 import com.example.data.local.AppNotificationEntity
 import com.example.data.local.BusinessEntity
 import com.example.data.local.FollowedBusinessEntity
 import com.example.data.local.JobAlertSubscriptionEntity
 import com.example.data.local.JobOfferEntity
+import com.example.data.local.PendingSyncOperationEntity
 import com.example.data.local.ProductEntity
 import com.example.data.local.ProductReviewEntity
 import com.example.data.local.SavedHistoryItemEntity
@@ -23,10 +27,14 @@ import com.example.notifications.LocalPushNotifier
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -48,28 +56,221 @@ class CubaConectaRepository(
     private val savedHistoryDao = db.savedHistoryDao()
     private val notificationDao = db.notificationDao()
     private val followedBusinessDao = db.followedBusinessDao()
+    private val pendingSyncDao = db.pendingSyncDao()
+    private val syncMutex = Mutex()
 
     val mqttState: StateFlow<MqttConnectionState> = mqttManager.connectionState
 
     init {
         mqttManager.setIncomingListener(this)
+        mqttManager.setOnConnectedCallback {
+            appScope.launch(Dispatchers.IO) {
+                flushPendingSyncQueue()
+            }
+        }
+        registerNetworkCallback()
         appScope.launch(Dispatchers.IO) {
             purgeExpiredBusinessDeletions()
             val own = businessDao.getOwnBusiness()
             mqttManager.updateOwnBusinessId(own?.id)
+            val user = userProfileDao.getUserProfile()
+            mqttManager.updateUserProvince(user?.province)
             val followedIds = followedBusinessDao.getFollowedBusinessIds()
             mqttManager.setFollowedBusinessIds(followedIds)
             mqttManager.connectIfNeeded()
+            flushPendingSyncQueue()
+        }
+        startPendingSyncRetryLoop()
+    }
+
+    private fun registerNetworkCallback() {
+        try {
+            val cm = context.getSystemService(ConnectivityManager::class.java) ?: return
+            cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    appScope.launch(Dispatchers.IO) {
+                        mqttManager.connectIfNeeded()
+                        delay(600)
+                        flushPendingSyncQueue()
+                    }
+                }
+            })
+        } catch (e: Exception) {
+            Log.w(TAG, "NetworkCallback unavailable: ${e.message}")
         }
     }
 
-    fun reconnectMqtt() = mqttManager.connectIfNeeded()
+    private fun startPendingSyncRetryLoop() {
+        appScope.launch(Dispatchers.IO) {
+            while (isActive) {
+                delay(SYNC_RETRY_INTERVAL_MS)
+                try {
+                    val pending = pendingSyncDao.getPendingOperations()
+                    if (pending.isNotEmpty()) {
+                        if (!mqttManager.isConnected()) {
+                            mqttManager.connectIfNeeded()
+                        } else {
+                            flushPendingSyncQueue()
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Pending sync retry loop error: ${e.message}")
+                }
+            }
+        }
+    }
+
+    fun reconnectMqtt() {
+        mqttManager.connectIfNeeded()
+        appScope.launch(Dispatchers.IO) {
+            flushPendingSyncQueue()
+        }
+    }
 
     suspend fun refreshMarketplaceData() {
         purgeExpiredBusinessDeletions()
+        val user = userProfileDao.getUserProfile()
+        mqttManager.updateUserProvince(user?.province)
         val followedIds = followedBusinessDao.getFollowedBusinessIds()
         mqttManager.setFollowedBusinessIds(followedIds)
         mqttManager.refreshSubscriptions()
+        flushPendingSyncQueue()
+    }
+
+    fun observePendingSyncCount(): Flow<Int> = pendingSyncDao.observePendingCount()
+    fun observePendingBusinessSyncCount(): Flow<Int> = pendingSyncDao.observePendingBusinessCount()
+    fun observePendingOperations(): Flow<List<PendingSyncOperationEntity>> =
+        pendingSyncDao.observePendingOperations()
+
+    suspend fun getPendingSyncOperations(): List<PendingSyncOperationEntity> =
+        withContext(Dispatchers.IO) { pendingSyncDao.getPendingOperations() }
+
+    suspend fun flushPendingSyncQueue(): Int = withContext(Dispatchers.IO) {
+        syncMutex.withLock {
+            if (!mqttManager.isConnected()) return@withLock 0
+            var flushed = 0
+            val pending = pendingSyncDao.getPendingOperations()
+            for (op in pending) {
+                if (!mqttManager.isConnected()) break
+                val ok = mqttManager.publishNow(op.topic, op.payloadJson, op.retained)
+                if (ok) {
+                    pendingSyncDao.deleteByKey(op.dedupeKey)
+                    flushed++
+                } else {
+                    pendingSyncDao.recordFailure(op.dedupeKey, "Sin conexión al servidor puente")
+                    break
+                }
+            }
+            flushed
+        }
+    }
+
+    private suspend fun enqueueBusinessProfileSync(
+        business: BusinessEntity,
+        imageBase64: String?,
+        isDeletedOverride: Boolean = business.isDeleted
+    ): Boolean {
+        val payload = business.toPayload(
+            imageBase64 = imageBase64,
+            isDeletedOverride = isDeletedOverride
+        )
+        val json = mqttManager.encodeBusinessPayload(payload)
+        val now = System.currentTimeMillis()
+        pendingSyncDao.enqueue(
+            PendingSyncOperationEntity(
+                dedupeKey = "${ENTITY_BUSINESS_PROFILE}:${business.id}",
+                entityType = ENTITY_BUSINESS_PROFILE,
+                entityId = business.id,
+                province = business.province,
+                topic = MqttTlsManager.businessProfileTopic(business.id),
+                payloadJson = json,
+                retained = true,
+                createdAt = now
+            )
+        )
+        if (business.province.isNotBlank()) {
+            pendingSyncDao.enqueue(
+                PendingSyncOperationEntity(
+                    dedupeKey = "${ENTITY_BUSINESS_PROFILE_PROV}:${business.id}",
+                    entityType = ENTITY_BUSINESS_PROFILE_PROV,
+                    entityId = business.id,
+                    province = business.province,
+                    topic = MqttTlsManager.provinceBusinessProfileTopic(business.province, business.id),
+                    payloadJson = json,
+                    retained = true,
+                    createdAt = now
+                )
+            )
+        }
+        if (!mqttManager.isConnected()) {
+            mqttManager.connectIfNeeded()
+            return true // queued offline
+        }
+        flushPendingSyncQueue()
+        return pendingSyncDao.getPendingOperations().any { it.entityId == business.id }
+    }
+
+    private suspend fun enqueueJobOfferSync(offer: JobOfferEntity, province: String) {
+        val json = mqttManager.encodeJobOfferPayload(offer.toPayload(province))
+        pendingSyncDao.enqueue(
+            PendingSyncOperationEntity(
+                dedupeKey = "${ENTITY_JOB_OFFER}:${offer.id}",
+                entityType = ENTITY_JOB_OFFER,
+                entityId = offer.id,
+                province = province,
+                topic = MqttTlsManager.jobOfferTopic(offer.businessId, offer.id),
+                payloadJson = json,
+                retained = true,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        if (!mqttManager.isConnected()) {
+            mqttManager.connectIfNeeded()
+        } else {
+            flushPendingSyncQueue()
+        }
+    }
+
+    private suspend fun enqueueProductSync(payload: ProductPayload) {
+        val json = mqttManager.encodeProductPayload(payload)
+        pendingSyncDao.enqueue(
+            PendingSyncOperationEntity(
+                dedupeKey = "${ENTITY_PRODUCT}:${payload.id}",
+                entityType = ENTITY_PRODUCT,
+                entityId = payload.id,
+                province = payload.province,
+                topic = MqttTlsManager.productTopic(payload.businessId, payload.id),
+                payloadJson = json,
+                retained = true,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        if (!mqttManager.isConnected()) {
+            mqttManager.connectIfNeeded()
+        } else {
+            flushPendingSyncQueue()
+        }
+    }
+
+    private suspend fun enqueueInteractionSync(payload: ProductInteractionPayload) {
+        val json = mqttManager.encodeInteractionPayload(payload)
+        pendingSyncDao.enqueue(
+            PendingSyncOperationEntity(
+                dedupeKey = "${ENTITY_INTERACTION}:${payload.reviewId}",
+                entityType = ENTITY_INTERACTION,
+                entityId = payload.reviewId,
+                province = "",
+                topic = MqttTlsManager.interactionTopic(payload.businessId),
+                payloadJson = json,
+                retained = false,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        if (!mqttManager.isConnected()) {
+            mqttManager.connectIfNeeded()
+        } else {
+            flushPendingSyncQueue()
+        }
     }
 
     // Observations
@@ -169,7 +370,7 @@ class CubaConectaRepository(
                 phone = entity.phone
             )
             jobOfferDao.upsertOffer(updatedOffer)
-            mqttManager.publishJobOffer(updatedOffer.toPayload())
+            enqueueJobOfferSync(updatedOffer, entity.province)
         }
 
         val ownProducts = productDao.observeProductsForBusiness(id).first()
@@ -183,13 +384,11 @@ class CubaConectaRepository(
                 updatedAt = System.currentTimeMillis()
             )
             productDao.upsertProduct(updatedProduct)
-            publishProductWithThumbnails(updatedProduct)
+            publishProductWithThumbnails(updatedProduct, entity.province)
         }
 
         val thumb = ImageStorageHelper.encodeThumbnailBase64(entity.imagePath)
-        mqttManager.publishBusinessProfile(
-            entity.toPayload(imageBase64 = thumb)
-        )
+        enqueueBusinessProfileSync(entity, imageBase64 = thumb)
         entity
     }
 
@@ -227,7 +426,7 @@ class CubaConectaRepository(
         )
 
         val thumb = ImageStorageHelper.encodeThumbnailBase64(updated.imagePath)
-        mqttManager.publishBusinessProfile(updated.toPayload(imageBase64 = thumb))
+        enqueueBusinessProfileSync(updated, imageBase64 = thumb)
         scheduledAt
     }
 
@@ -247,7 +446,7 @@ class CubaConectaRepository(
         businessDao.upsertBusiness(restored)
         notificationDao.deleteNotificationById(ACCOUNT_DELETION_NOTIF_ID)
         val thumb = ImageStorageHelper.encodeThumbnailBase64(restored.imagePath)
-        mqttManager.publishBusinessProfile(restored.toPayload(imageBase64 = thumb))
+        enqueueBusinessProfileSync(restored, imageBase64 = thumb)
         true
     }
 
@@ -257,9 +456,7 @@ class CubaConectaRepository(
         val expired = businessDao.getExpiredScheduledBusinesses(nowMs)
         expired.forEach { biz ->
             if (biz.isOwnBusiness) {
-                mqttManager.publishBusinessProfile(
-                    biz.toPayload(imageBase64 = null, isDeletedOverride = true)
-                )
+                enqueueBusinessProfileSync(biz, imageBase64 = null, isDeletedOverride = true)
                 mqttManager.updateOwnBusinessId(null)
                 notificationDao.clearNotifications(ECOSYSTEM_BUSINESS)
             }
@@ -286,6 +483,7 @@ class CubaConectaRepository(
         followedBusinessDao.clearAll()
         notificationDao.clearNotifications(ECOSYSTEM_USER)
         mqttManager.setFollowedBusinessIds(emptyList())
+        mqttManager.updateUserProvince(null)
     }
 
     suspend fun publishOrUpdateJobOffer(
@@ -316,10 +514,10 @@ class CubaConectaRepository(
             cancelledAt = null
         )
         jobOfferDao.upsertOffer(offer)
-        mqttManager.publishJobOffer(offer.toPayload())
+        enqueueJobOfferSync(offer, biz.province)
 
         if (isNew) {
-            triggerUserJobAlertIfSubscribed(offer)
+            triggerUserJobAlertIfSubscribed(offer, biz.province)
         }
     }
 
@@ -327,7 +525,8 @@ class CubaConectaRepository(
         val now = System.currentTimeMillis()
         jobOfferDao.cancelOffer(offerId, now)
         val offer = jobOfferDao.getOfferById(offerId) ?: return@withContext
-        mqttManager.publishJobOffer(offer.toPayload())
+        val province = businessDao.getBusinessById(offer.businessId)?.province.orEmpty()
+        enqueueJobOfferSync(offer, province)
     }
 
     suspend fun clearBusinessHistory() = withContext(Dispatchers.IO) {
@@ -377,14 +576,15 @@ class CubaConectaRepository(
             updatedAt = now
         )
         productDao.upsertProduct(product)
-        publishProductWithThumbnails(product)
+        publishProductWithThumbnails(product, biz.province)
     }
 
     suspend fun deleteProduct(productId: String) = withContext(Dispatchers.IO) {
         val now = System.currentTimeMillis()
         productDao.softDeleteProduct(productId, now)
         val product = productDao.getProductById(productId) ?: return@withContext
-        mqttManager.publishProduct(
+        val province = businessDao.getBusinessById(product.businessId)?.province.orEmpty()
+        enqueueProductSync(
             ProductPayload(
                 id = product.id,
                 businessId = product.businessId,
@@ -406,7 +606,8 @@ class CubaConectaRepository(
                 averageRating = product.averageRating,
                 isDeleted = true,
                 createdAt = product.createdAt,
-                updatedAt = now
+                updatedAt = now,
+                province = province
             )
         )
     }
@@ -436,6 +637,10 @@ class CubaConectaRepository(
             updatedAt = System.currentTimeMillis()
         )
         userProfileDao.upsertUserProfile(profile)
+        mqttManager.updateUserProvince(province)
+        appScope.launch(Dispatchers.IO) {
+            mqttManager.refreshSubscriptions()
+        }
     }
 
     suspend fun setJobAlertsEnabled(enabled: Boolean) = withContext(Dispatchers.IO) {
@@ -494,8 +699,8 @@ class CubaConectaRepository(
 
         recordStoreRatingSnapshot(product.businessId)
 
-        // Publish over MQTT TLS to business phone
-        mqttManager.publishInteraction(
+        // Publish over MQTT TLS bridge (or queue offline) to business phone
+        enqueueInteractionSync(
             ProductInteractionPayload(
                 reviewId = reviewId,
                 productId = product.id,
@@ -638,6 +843,11 @@ class CubaConectaRepository(
         }
 
         val existing = businessDao.getBusinessById(payload.id)
+        val userProvince = userProfileDao.getUserProfile()?.province
+        if (!userProvince.isNullOrBlank() && !CubaGeography.sameProvince(payload.province, userProvince)) {
+            return
+        }
+
         val localImage = ImageStorageHelper.saveBase64Thumbnail(
             context,
             "biz_${payload.id}",
@@ -674,6 +884,13 @@ class CubaConectaRepository(
         if (biz != null && (biz.isDeleted || (biz.deletionScheduledAt != null && biz.deletionScheduledAt <= System.currentTimeMillis()))) {
             return
         }
+        val userProvince = userProfileDao.getUserProfile()?.province
+        val offerProvince = payload.province.ifBlank { biz?.province.orEmpty() }
+        if (!userProvince.isNullOrBlank() && offerProvince.isNotBlank() &&
+            !CubaGeography.sameProvince(offerProvince, userProvince)
+        ) {
+            return
+        }
 
         val existing = jobOfferDao.getOfferById(payload.id)
         val entity = JobOfferEntity(
@@ -694,7 +911,7 @@ class CubaConectaRepository(
         jobOfferDao.upsertOffer(entity)
 
         if (existing == null && !entity.isCancelled) {
-            triggerUserJobAlertIfSubscribed(entity)
+            triggerUserJobAlertIfSubscribed(entity, offerProvince)
         }
     }
 
@@ -703,6 +920,13 @@ class CubaConectaRepository(
         if (own?.id == payload.businessId) return
         val biz = businessDao.getBusinessById(payload.businessId)
         if (biz != null && (biz.isDeleted || (biz.deletionScheduledAt != null && biz.deletionScheduledAt <= System.currentTimeMillis()))) {
+            return
+        }
+        val userProvince = userProfileDao.getUserProfile()?.province
+        val prodProvince = payload.province.ifBlank { biz?.province.orEmpty() }
+        if (!userProvince.isNullOrBlank() && prodProvince.isNotBlank() &&
+            !CubaGeography.sameProvince(prodProvince, userProvince)
+        ) {
             return
         }
 
@@ -774,7 +998,7 @@ class CubaConectaRepository(
             )
         )
         recordStoreRatingSnapshot(own.id)
-        publishProductWithThumbnails(updated)
+        publishProductWithThumbnails(updated, own.province)
 
         createBusinessReviewNotification(
             reviewId = payload.reviewId,
@@ -787,14 +1011,14 @@ class CubaConectaRepository(
         )
     }
 
-    private suspend fun publishProductWithThumbnails(product: ProductEntity) {
+    private suspend fun publishProductWithThumbnails(product: ProductEntity, province: String = "") {
         val thumbs = product.imagePathsJoined
             .split(IMAGE_DELIMITER)
             .filter { it.isNotBlank() }
             .take(3)
             .mapNotNull { ImageStorageHelper.encodeThumbnailBase64(it) }
 
-        mqttManager.publishProduct(
+        enqueueProductSync(
             ProductPayload(
                 id = product.id,
                 businessId = product.businessId,
@@ -816,7 +1040,8 @@ class CubaConectaRepository(
                 averageRating = product.averageRating,
                 isDeleted = product.isDeleted,
                 createdAt = product.createdAt,
-                updatedAt = product.updatedAt
+                updatedAt = product.updatedAt,
+                province = province
             )
         )
     }
@@ -874,9 +1099,15 @@ class CubaConectaRepository(
         pushNotifier.showPushNotification(title, msg)
     }
 
-    private suspend fun triggerUserJobAlertIfSubscribed(offer: JobOfferEntity) {
+    private suspend fun triggerUserJobAlertIfSubscribed(offer: JobOfferEntity, offerProvince: String = "") {
         val user = userProfileDao.getUserProfile() ?: return
         if (!user.alertsEnabled) return
+        val resolvedProvince = offerProvince.ifBlank {
+            businessDao.getBusinessById(offer.businessId)?.province.orEmpty()
+        }
+        if (resolvedProvince.isNotBlank() && !CubaGeography.sameProvince(resolvedProvince, user.province)) {
+            return
+        }
         val sub = alertSubDao.getSubscription(offer.businessId) ?: return
 
         val title = "Nueva oferta en ${sub.businessName}"
@@ -901,7 +1132,7 @@ class CubaConectaRepository(
         pushNotifier.showPushNotification(title, msg)
     }
 
-    private fun JobOfferEntity.toPayload() = JobOfferPayload(
+    private fun JobOfferEntity.toPayload(province: String = "") = JobOfferPayload(
         id = id,
         businessId = businessId,
         businessName = businessName,
@@ -914,7 +1145,8 @@ class CubaConectaRepository(
         phone = phone,
         createdAt = createdAt,
         isCancelled = isCancelled,
-        cancelledAt = cancelledAt
+        cancelledAt = cancelledAt,
+        province = province
     )
 
     private fun BusinessEntity.toPayload(
@@ -939,6 +1171,14 @@ class CubaConectaRepository(
     )
 
     companion object {
+        private const val TAG = "CubaConectaRepo"
+        private const val SYNC_RETRY_INTERVAL_MS = 12_000L
+        const val ENTITY_BUSINESS_PROFILE = "BUSINESS_PROFILE"
+        const val ENTITY_BUSINESS_PROFILE_PROV = "BUSINESS_PROFILE_PROV"
+        const val ENTITY_JOB_OFFER = "JOB_OFFER"
+        const val ENTITY_PRODUCT = "PRODUCT"
+        const val ENTITY_INTERACTION = "PRODUCT_INTERACTION"
+
         const val IMAGE_DELIMITER = "|||"
         const val ECOSYSTEM_BUSINESS = "BUSINESS"
         const val ECOSYSTEM_USER = "USER"

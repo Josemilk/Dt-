@@ -39,12 +39,14 @@ import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.Business
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material.icons.filled.WorkOutline
 import androidx.compose.material3.Button
@@ -52,9 +54,11 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -114,6 +118,7 @@ private enum class BusinessDetailFilter {
 @Composable
 fun UserOffersTab(
     viewModel: CubaConectaViewModel,
+    userProvince: String = "",
     allBusinesses: List<BusinessEntity>,
     allOffers: List<JobOfferEntity>,
     allProducts: List<ProductEntity>,
@@ -124,12 +129,14 @@ fun UserOffersTab(
     onUnfollowBusiness: (BusinessEntity) -> Unit,
     onSaveOfferToHistory: (JobOfferEntity) -> Unit,
     onSaveProductToHistory: (ProductEntity) -> Unit,
+    onOpenInGlobalStore: (BusinessEntity) -> Unit = {},
     onReviewSubmitted: () -> Unit
 ) {
     val context = LocalContext.current
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedBusinessId by remember { mutableStateOf<String?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
+    var showFullScreenStore by remember { mutableStateOf(false) }
     var detailFilter by remember { mutableStateOf(BusinessDetailFilter.ALL) }
 
     val selectedBusiness = remember(allBusinesses, selectedBusinessId) {
@@ -139,10 +146,17 @@ fun UserOffersTab(
         allProducts.firstOrNull { it.id == selectedProductId }
     }
 
-    BackHandler(enabled = selectedProduct != null || selectedBusiness != null || selectedCategory != null) {
+    BackHandler(enabled = selectedProduct != null || showFullScreenStore || selectedBusiness != null || selectedCategory != null) {
         when {
             selectedProduct != null -> selectedProductId = null
-            selectedBusiness != null -> selectedBusinessId = null
+            showFullScreenStore -> {
+                showFullScreenStore = false
+                detailFilter = BusinessDetailFilter.ALL
+            }
+            selectedBusiness != null -> {
+                selectedBusinessId = null
+                showFullScreenStore = false
+            }
             else -> selectedCategory = null
         }
     }
@@ -163,6 +177,29 @@ fun UserOffersTab(
                 onBack = { selectedProductId = null },
                 onSaveProductToHistory = onSaveProductToHistory,
                 onReviewSubmitted = onReviewSubmitted
+            )
+        }
+
+        selectedBusiness != null && showFullScreenStore -> {
+            val biz = selectedBusiness
+            val bizProducts = remember(allProducts, biz.id) {
+                allProducts.filter { it.businessId == biz.id }
+            }
+            val isFollowed = biz.id in followedBusinessIds
+
+            BusinessFullScreenStoreView(
+                business = biz,
+                products = bizProducts,
+                isFollowed = isFollowed,
+                onBack = {
+                    showFullScreenStore = false
+                    detailFilter = BusinessDetailFilter.ALL
+                },
+                onFollowToggle = {
+                    if (isFollowed) onUnfollowBusiness(biz) else onFollowBusiness(biz)
+                },
+                onProductClick = { product -> selectedProductId = product.id },
+                onViewInGlobalStore = { onOpenInGlobalStore(biz) }
             )
         }
 
@@ -397,14 +434,15 @@ fun UserOffersTab(
                             )
                             FilterChip(
                                 selected = detailFilter == BusinessDetailFilter.STORE,
-                                onClick = { detailFilter = BusinessDetailFilter.STORE },
+                                onClick = { showFullScreenStore = true },
                                 label = { Text("En tienda (${bizProducts.size})", fontWeight = FontWeight.SemiBold) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = Color(0xFF1976F3),
                                     selectedLabelColor = Color.White,
                                     containerColor = DtoMidnightNavy.copy(alpha = 0.65f),
                                     labelColor = Color(0xFFE0ECFF)
-                                )
+                                ),
+                                modifier = Modifier.testTag("business_open_store_fullscreen_chip")
                             )
                         }
                     }
@@ -602,7 +640,11 @@ fun UserOffersTab(
                                     textAlign = TextAlign.Center
                                 )
                                 Text(
-                                    text = "Cuando una empresa o negocio se registre en $cat aparecerá aquí.",
+                                    text = if (userProvince.isNotBlank()) {
+                                        "Cuando una empresa o negocio de $userProvince se registre en $cat aparecerá aquí."
+                                    } else {
+                                        "Cuando una empresa o negocio se registre en $cat aparecerá aquí."
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = Color(0xFFE0ECFF),
                                     textAlign = TextAlign.Center
@@ -662,16 +704,53 @@ fun UserOffersTab(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
+                            FlowRow(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Text(
+                                    text = "Explora por categoría",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
+                                if (userProvince.isNotBlank()) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = DtoMidnightNavy.copy(alpha = 0.62f),
+                                        border = BorderStroke(1.dp, TenderYellowGreen.copy(alpha = 0.5f))
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.LocationOn,
+                                                contentDescription = null,
+                                                tint = TenderYellowGreen,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = userProvince,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = TenderYellowGreen,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                             Text(
-                                text = "Explora por categoría",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Toca una categoría para ver las empresas registradas, sus ofertas de trabajo y su tienda.",
+                                text = if (userProvince.isNotBlank()) {
+                                    "Empresas y negocios registrados en $userProvince. Toca una categoría para ver sus ofertas y tiendas."
+                                } else {
+                                    "Toca una categoría para ver las empresas registradas, sus ofertas de trabajo y su tienda."
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = Color(0xFFEAF3FF)
                             )
@@ -1077,13 +1156,176 @@ private fun OfferDetailCard(
     }
 }
 
+@Composable
+private fun BusinessFullScreenStoreView(
+    business: BusinessEntity,
+    products: List<ProductEntity>,
+    isFollowed: Boolean,
+    onBack: () -> Unit,
+    onFollowToggle: () -> Unit,
+    onProductClick: (ProductEntity) -> Unit,
+    onViewInGlobalStore: () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(
+                color = DtoMidnightNavy.copy(alpha = 0.86f),
+                contentColor = Color.White,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Volver a la empresa",
+                            tint = Color.White
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = business.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (products.size == 1) {
+                                "1 producto o servicio disponible"
+                            } else {
+                                "${products.size} productos y servicios"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TenderYellowGreen,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Button(
+                        onClick = onFollowToggle,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (isFollowed) SuccessGreen.copy(alpha = 0.24f) else SuccessGreen,
+                            contentColor = Color.White
+                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .padding(end = 6.dp)
+                            .testTag("fullscreen_store_follow_button")
+                    ) {
+                        Text(
+                            text = if (isFollowed) "Siguiendo ✓" else "Seguir",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (products.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CrystalGlassCard(
+                        cornerRadiusDp = 20f,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(24.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Storefront,
+                                contentDescription = null,
+                                tint = TenderYellowGreen,
+                                modifier = Modifier.size(48.dp)
+                            )
+                            Text(
+                                text = "Esta empresa aún no ha publicado productos o servicios.",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Puedes tocar \"Ver en tienda\" para explorar todos los productos de las empresas que sigues.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFFE0ECFF),
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            } else {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    items(products, key = { it.id }) { product ->
+                        StoreProductGridCard(
+                            product = product,
+                            onClick = { onProductClick(product) },
+                            modifier = Modifier.testTag("fullscreen_store_product_card_${product.id}")
+                        )
+                    }
+                }
+            }
+        }
+
+        ExtendedFloatingActionButton(
+            onClick = onViewInGlobalStore,
+            icon = {
+                Icon(
+                    imageVector = Icons.Filled.Storefront,
+                    contentDescription = "Ver en tienda",
+                    modifier = Modifier.size(18.dp)
+                )
+            },
+            text = {
+                Text(
+                    text = "Ver en tienda",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            containerColor = TenderYellowGreen,
+            contentColor = DtoMidnightNavy,
+            elevation = FloatingActionButtonDefaults.elevation(defaultElevation = 6.dp),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 18.dp)
+                .testTag("view_in_global_store_fab")
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun UserInStoreTab(
     viewModel: CubaConectaViewModel,
+    userProvince: String = "",
     allBusinesses: List<BusinessEntity>,
     allProducts: List<ProductEntity>,
     followedBusinessIds: Set<String>,
+    highlightedBusinessId: String? = null,
+    highlightedBusinessName: String? = null,
+    onClearHighlight: () -> Unit = {},
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     onFollowAllBusinesses: () -> Unit,
@@ -1101,15 +1343,23 @@ fun UserInStoreTab(
         allProducts.firstOrNull { it.id == selectedProductId }
     }
 
-    val followedProducts = remember(allProducts, followedBusinessIds) {
-        allProducts.filter { it.businessId in followedBusinessIds }
+    val visibleStoreProducts = remember(allProducts, followedBusinessIds, highlightedBusinessId) {
+        val base = allProducts.filter {
+            it.businessId in followedBusinessIds ||
+                (highlightedBusinessId != null && it.businessId == highlightedBusinessId)
+        }
+        if (highlightedBusinessId != null) {
+            base.sortedByDescending { it.businessId == highlightedBusinessId }
+        } else {
+            base
+        }
     }
 
-    val filteredProducts = remember(followedProducts, searchQuery) {
+    val filteredProducts = remember(visibleStoreProducts, searchQuery) {
         if (searchQuery.isBlank()) {
-            followedProducts
+            visibleStoreProducts
         } else {
-            followedProducts.filter {
+            visibleStoreProducts.filter {
                 it.title.contains(searchQuery, ignoreCase = true) ||
                     it.description.contains(searchQuery, ignoreCase = true) ||
                     it.category.contains(searchQuery, ignoreCase = true) ||
@@ -1168,7 +1418,7 @@ fun UserInStoreTab(
                                 modifier = Modifier.size(19.dp)
                             )
                             Text(
-                                text = "En tienda (${followedProducts.size})",
+                                text = "En tienda (${visibleStoreProducts.size})",
                                 style = MaterialTheme.typography.titleSmall,
                                 color = Color.White,
                                 fontWeight = FontWeight.Bold
@@ -1186,6 +1436,54 @@ fun UserInStoreTab(
                                     color = Color.White,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (highlightedBusinessId != null) {
+                    val labelName = highlightedBusinessName
+                        ?.takeIf { it.isNotBlank() }
+                        ?: allBusinesses.firstOrNull { it.id == highlightedBusinessId }?.name
+                        ?: "esta empresa"
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = DtoMidnightNavy.copy(alpha = 0.82f),
+                        border = BorderStroke(1.5.dp, TenderYellowGreen),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("highlighted_business_banner")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = null,
+                                tint = TenderYellowGreen,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Señalando productos de $labelName",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color.White,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = onClearHighlight,
+                                modifier = Modifier.testTag("clear_business_highlight_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Close,
+                                    contentDescription = "Quitar señalización",
+                                    tint = TenderYellowGreen,
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -1251,9 +1549,14 @@ fun UserInStoreTab(
                                 )
                                 Text(
                                     text = when {
-                                        allBusinesses.isEmpty() -> "Aún no hay empresas registradas."
-                                        followedBusinessIds.isEmpty() -> "Aún no sigues ninguna empresa."
-                                        followedProducts.isEmpty() -> "Las empresas que sigues aún no han publicado productos."
+                                        allBusinesses.isEmpty() && userProvince.isNotBlank() ->
+                                            "Aún no hay empresas registradas en $userProvince."
+                                        allBusinesses.isEmpty() ->
+                                            "Aún no hay empresas registradas."
+                                        followedBusinessIds.isEmpty() && highlightedBusinessId == null ->
+                                            "Aún no sigues ninguna empresa."
+                                        visibleStoreProducts.isEmpty() ->
+                                            "Las empresas que sigues aún no han publicado productos."
                                         else -> "No se encontraron productos para \"$searchQuery\"."
                                     },
                                     style = MaterialTheme.typography.titleSmall,
@@ -1264,8 +1567,10 @@ fun UserInStoreTab(
                                 Text(
                                     text = when {
                                         allBusinesses.isEmpty() -> "Cuando se registren negocios y publiquen productos aparecerán aquí."
-                                        followedBusinessIds.isEmpty() -> "Entra a una categoría en Ofertas y pulsa Seguir en una empresa para ver aquí los productos que publique."
-                                        followedProducts.isEmpty() -> "Cuando alguna de las empresas que sigues publique un producto, aparecerá directamente aquí."
+                                        followedBusinessIds.isEmpty() && highlightedBusinessId == null ->
+                                            "Entra a una categoría en Ofertas y pulsa Seguir en una empresa para ver aquí los productos que publique."
+                                        visibleStoreProducts.isEmpty() ->
+                                            "Cuando alguna de las empresas que sigues publique un producto, aparecerá directamente aquí."
                                         else -> "Prueba buscando con otro nombre o categoría."
                                     },
                                     style = MaterialTheme.typography.bodySmall,
@@ -1310,10 +1615,18 @@ fun UserInStoreTab(
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         items(filteredProducts, key = { it.id }) { product ->
+                            val isHighlighted = highlightedBusinessId != null &&
+                                product.businessId == highlightedBusinessId
                             StoreProductGridCard(
                                 product = product,
                                 businessName = product.businessName,
-                                onClick = { selectedProductId = product.id },
+                                isHighlighted = isHighlighted,
+                                onClick = {
+                                    if (highlightedBusinessId != null && product.businessId != highlightedBusinessId) {
+                                        onClearHighlight()
+                                    }
+                                    selectedProductId = product.id
+                                },
                                 modifier = Modifier.testTag("store_product_card_${product.id}")
                             )
                         }
@@ -1328,6 +1641,7 @@ fun UserInStoreTab(
 private fun StoreProductGridCard(
     product: ProductEntity,
     businessName: String? = null,
+    isHighlighted: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1339,37 +1653,77 @@ private fun StoreProductGridCard(
         onClick = onClick,
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+            containerColor = if (isHighlighted) {
+                Color(0xFF1F6FEB).copy(alpha = 0.88f)
+            } else {
+                Color(0xFF2869D6).copy(alpha = 0.72f)
+            },
             contentColor = Color.White
         ),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.34f)),
-        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+        border = if (isHighlighted) {
+            BorderStroke(2.2.dp, TenderYellowGreen)
+        } else {
+            BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
+        },
+        elevation = CardDefaults.cardElevation(defaultElevation = if (isHighlighted) 7.dp else 3.dp),
         modifier = modifier
     ) {
         Column {
-            if (firstImg != null) {
-                AsyncImage(
-                    model = File(firstImg),
-                    contentDescription = product.title,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp)
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(130.dp)
-                        .background(Color(0xFF0A245C).copy(alpha = 0.6f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Filled.Sell,
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(36.dp)
+            Box(modifier = Modifier.fillMaxWidth()) {
+                if (firstImg != null) {
+                    AsyncImage(
+                        model = File(firstImg),
+                        contentDescription = product.title,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(130.dp)
                     )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(130.dp)
+                            .background(Color(0xFF0A245C).copy(alpha = 0.6f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Sell,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+                if (isHighlighted) {
+                    Surface(
+                        shape = RoundedCornerShape(bottomStart = 12.dp, topEnd = 16.dp),
+                        color = DtoMidnightNavy.copy(alpha = 0.90f),
+                        border = BorderStroke(1.dp, TenderYellowGreen),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(6.dp)
+                            .testTag("highlighted_product_badge_${product.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Star,
+                                contentDescription = "Producto de la empresa seleccionada",
+                                tint = TenderYellowGreen,
+                                modifier = Modifier.size(12.dp)
+                            )
+                            Text(
+                                text = "Señalado",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TenderYellowGreen,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
             }
             Column(
@@ -1388,7 +1742,8 @@ private fun StoreProductGridCard(
                     Text(
                         text = businessName,
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFFC5DCFF),
+                        color = if (isHighlighted) TenderYellowGreen else Color(0xFFC5DCFF),
+                        fontWeight = if (isHighlighted) FontWeight.Bold else FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
