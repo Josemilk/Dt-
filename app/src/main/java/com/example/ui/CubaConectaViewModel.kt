@@ -169,6 +169,12 @@ class CubaConectaViewModel(application: Application) : AndroidViewModel(applicat
         }
     }
 
+    fun ensureDemoCatalogSeeded(province: String) {
+        viewModelScope.launch {
+            repo.ensureDemoCatalogSeeded(province)
+        }
+    }
+
     fun saveOwnBusiness(
         name: String,
         province: String,

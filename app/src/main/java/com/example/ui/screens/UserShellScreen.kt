@@ -113,6 +113,8 @@ import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.ContactActionRow
 import com.example.ui.components.CubanPhoneField
 import com.example.ui.components.EcosystemBackground
+import com.example.ui.components.LiquidNavItem
+import com.example.ui.components.LiquidNavigationBar
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.TermsAndConditionsDialog
 import com.example.ui.components.extractEightCubanDigits
@@ -121,6 +123,7 @@ import com.example.ui.components.formatDateTime
 import com.example.ui.theme.AlertRed
 import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.util.ExternalIntents
 import kotlinx.coroutines.launch
 import java.io.File
@@ -142,6 +145,7 @@ fun UserEcosystemScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val adaptive = LocalAdaptiveLayout.current
 
     val userProfile by viewModel.userProfile.collectAsStateWithLifecycle()
     val allBusinesses by viewModel.provinceBusinesses.collectAsStateWithLifecycle()
@@ -181,6 +185,12 @@ fun UserEcosystemScreen(
             if (!granted) {
                 notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
             }
+        }
+    }
+
+    LaunchedEffect(userProvince) {
+        if (userProvince.isNotBlank()) {
+            viewModel.ensureDemoCatalogSeeded(userProvince)
         }
     }
 
@@ -240,83 +250,67 @@ fun UserEcosystemScreen(
             )
         },
         bottomBar = {
-            NavigationBar(containerColor = DtoMidnightNavy.copy(alpha = 0.88f)) {
-                NavigationBarItem(
-                    selected = selectedTab == UserTab.OFFERS,
-                    onClick = { navigateToTab(UserTab.OFFERS) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == UserTab.OFFERS) Icons.Filled.Work else Icons.Outlined.WorkOutline,
-                            contentDescription = "Ofertas"
-                        )
-                    },
-                    label = { Text("Ofertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_user_offers")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == UserTab.IN_STORE,
-                    onClick = { navigateToTab(UserTab.IN_STORE) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == UserTab.IN_STORE) Icons.Filled.Store else Icons.Outlined.Store,
-                            contentDescription = "En tienda"
-                        )
-                    },
-                    label = { Text("En tienda", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_user_store")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == UserTab.HISTORY,
-                    onClick = { navigateToTab(UserTab.HISTORY) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == UserTab.HISTORY) Icons.Filled.History else Icons.Outlined.History,
-                            contentDescription = "Historial"
-                        )
-                    },
-                    label = { Text("Historial", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_user_history")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == UserTab.NOTIFICATIONS,
-                    onClick = { navigateToTab(UserTab.NOTIFICATIONS) },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (unreadCount > 0) {
-                                    Badge { Text("$unreadCount") }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                if (selectedTab == UserTab.NOTIFICATIONS) Icons.Filled.Notifications else Icons.Outlined.Notifications,
-                                contentDescription = "Notificaciones"
-                            )
-                        }
-                    },
-                    label = { Text("Alertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_user_notifications")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == UserTab.SETTINGS,
-                    onClick = { navigateToTab(UserTab.SETTINGS) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == UserTab.SETTINGS) Icons.Filled.Settings else Icons.Outlined.Settings,
-                            contentDescription = "Ajustes"
-                        )
-                    },
-                    label = { Text("Ajustes", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_user_settings")
+            val userTabs = listOf(UserTab.OFFERS, UserTab.IN_STORE, UserTab.HISTORY, UserTab.NOTIFICATIONS, UserTab.SETTINGS)
+            val navItems = remember(unreadCount) {
+                listOf(
+                    LiquidNavItem(
+                        label = "Ofertas",
+                        contentDescription = "Ofertas",
+                        selectedIcon = Icons.Filled.Work,
+                        unselectedIcon = Icons.Outlined.WorkOutline,
+                        testTag = "nav_user_offers"
+                    ),
+                    LiquidNavItem(
+                        label = "En tienda",
+                        contentDescription = "En tienda",
+                        selectedIcon = Icons.Filled.Store,
+                        unselectedIcon = Icons.Outlined.Store,
+                        testTag = "nav_user_store"
+                    ),
+                    LiquidNavItem(
+                        label = "Historial",
+                        contentDescription = "Historial",
+                        selectedIcon = Icons.Filled.History,
+                        unselectedIcon = Icons.Outlined.History,
+                        testTag = "nav_user_history"
+                    ),
+                    LiquidNavItem(
+                        label = "Alertas",
+                        contentDescription = "Notificaciones",
+                        selectedIcon = Icons.Filled.Notifications,
+                        unselectedIcon = Icons.Outlined.Notifications,
+                        badgeCount = unreadCount,
+                        testTag = "nav_user_notifications"
+                    ),
+                    LiquidNavItem(
+                        label = "Ajustes",
+                        contentDescription = "Ajustes",
+                        selectedIcon = Icons.Filled.Settings,
+                        unselectedIcon = Icons.Outlined.Settings,
+                        testTag = "nav_user_settings"
+                    )
                 )
             }
+            LiquidNavigationBar(
+                items = navItems,
+                selectedIndex = userTabs.indexOf(selectedTab).coerceAtLeast(0),
+                onItemSelected = { index ->
+                    userTabs.getOrNull(index)?.let { navigateToTab(it) }
+                }
+            )
         }
     ) { padding ->
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
+            contentAlignment = Alignment.TopCenter
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = adaptive.maxContentWidth)
+            ) {
             when (selectedTab) {
                 UserTab.OFFERS -> UserOffersTab(
                     viewModel = viewModel,
@@ -431,6 +425,7 @@ fun UserEcosystemScreen(
                     onSwitchEcosystem = onSwitchToWelcome
                 )
             }
+            }
         }
     }
     }
@@ -444,10 +439,11 @@ private fun UserHistoryTab(
     onClearAll: () -> Unit
 ) {
     val context = LocalContext.current
+    val adaptive = LocalAdaptiveLayout.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = adaptive.screenPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         FlowRow(
@@ -511,10 +507,10 @@ private fun UserHistoryTab(
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF235BC4).copy(alpha = 0.74f),
+                            containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                             contentColor = Color.White
                         ),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
+                        border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f))
                     ) {
                         Column(
                             modifier = Modifier
@@ -617,12 +613,13 @@ private fun UserNotificationsTab(
     onClearAll: () -> Unit
 ) {
     val context = LocalContext.current
+    val adaptive = LocalAdaptiveLayout.current
     var openedNotification by remember { mutableStateOf<AppNotificationEntity?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = adaptive.screenPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         FlowRow(
@@ -691,15 +688,15 @@ private fun UserNotificationsTab(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = if (notif.isRead) {
-                                Color(0xFF1E4FA8).copy(alpha = 0.72f)
+                                Color(0xFF4296F5).copy(alpha = 0.36f)
                             } else {
-                                Color(0xFF2869D6).copy(alpha = 0.80f)
+                                Color(0xFF6EC4FF).copy(alpha = 0.50f)
                             },
                             contentColor = Color.White
                         ),
                         border = BorderStroke(
                             1.dp,
-                            if (notif.isRead) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.48f)
+                            if (notif.isRead) Color(0xFFC8E8FF).copy(alpha = 0.44f) else Color(0xFFE0F4FF).copy(alpha = 0.68f)
                         )
                     ) {
                         Column(
@@ -842,6 +839,7 @@ private fun UserSettingsTab(
     onSwitchEcosystem: () -> Unit
 ) {
     val context = LocalContext.current
+    val adaptive = LocalAdaptiveLayout.current
     var name by remember(profile) { mutableStateOf(profile?.name.orEmpty()) }
     var province by remember(profile) { mutableStateOf(profile?.province ?: "La Habana") }
     var municipality by remember(profile) { mutableStateOf(profile?.municipality ?: "Plaza de la Revolución") }
@@ -855,11 +853,11 @@ private fun UserSettingsTab(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 600.dp)
+                .widthIn(max = adaptive.maxFormWidth)
                 .align(Alignment.TopCenter)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = 20.dp, vertical = 14.dp),
+                .padding(horizontal = adaptive.formHorizontalPadding, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             // Job Alerts Configuration Card
@@ -994,10 +992,10 @@ private fun UserSettingsTab(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF1A4B9E).copy(alpha = 0.80f),
+                    containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                     contentColor = Color.White
                 ),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -1233,15 +1231,15 @@ private fun JobAlertBusinessPickerScreen(
                             shape = RoundedCornerShape(14.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isChecked) {
-                                    Color(0xFF2869D6).copy(alpha = 0.80f)
+                                    Color(0xFF6EC4FF).copy(alpha = 0.52f)
                                 } else {
-                                    Color(0xFF1E4FA8).copy(alpha = 0.72f)
+                                    Color(0xFF4296F5).copy(alpha = 0.36f)
                                 },
                                 contentColor = Color.White
                             ),
                             border = BorderStroke(
                                 1.dp,
-                                if (isChecked) Color.White.copy(alpha = 0.65f) else Color.White.copy(alpha = 0.30f)
+                                if (isChecked) Color(0xFFE0F4FF).copy(alpha = 0.75f) else Color(0xFFC8E8FF).copy(alpha = 0.45f)
                             )
                         ) {
                             Row(

@@ -111,6 +111,8 @@ import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.CategoryPickerField
 import com.example.ui.components.CubanPhoneField
 import com.example.ui.components.EcosystemBackground
+import com.example.ui.components.LiquidNavItem
+import com.example.ui.components.LiquidNavigationBar
 import com.example.ui.components.LocationShareCard
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.TermsAndConditionsDialog
@@ -120,6 +122,7 @@ import com.example.ui.components.formatDateTime
 import com.example.ui.theme.AlertRed
 import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.util.ExternalIntents
 import com.example.util.ImageStorageHelper
 import kotlinx.coroutines.launch
@@ -142,6 +145,7 @@ fun BusinessEcosystemScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val adaptive = LocalAdaptiveLayout.current
 
     val business by viewModel.ownBusiness.collectAsStateWithLifecycle()
     val activeOffers by viewModel.ownActiveOffers.collectAsStateWithLifecycle()
@@ -303,89 +307,71 @@ fun BusinessEcosystemScreen(
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = DtoMidnightNavy.copy(alpha = 0.88f)
-            ) {
-                NavigationBarItem(
-                    selected = selectedTab == BusinessTab.MY_STORE,
-                    onClick = { navigateToTab(BusinessTab.MY_STORE) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == BusinessTab.MY_STORE) Icons.Filled.Storefront else Icons.Outlined.Storefront,
-                            contentDescription = "Mi tienda"
-                        )
-                    },
-                    label = { Text("Mi tienda", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_biz_store")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == BusinessTab.OFFERS,
-                    onClick = { navigateToTab(BusinessTab.OFFERS) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == BusinessTab.OFFERS) Icons.Filled.Work else Icons.Outlined.WorkOutline,
-                            contentDescription = "Ofertas"
-                        )
-                    },
-                    label = { Text("Ofertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_biz_offers")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == BusinessTab.PRODUCTS,
-                    onClick = { navigateToTab(BusinessTab.PRODUCTS) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == BusinessTab.PRODUCTS) Icons.Filled.ShoppingBag else Icons.Outlined.ShoppingBag,
-                            contentDescription = "Productos y servicios"
-                        )
-                    },
-                    label = { Text("Productos", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_biz_products")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == BusinessTab.HISTORY,
-                    onClick = { navigateToTab(BusinessTab.HISTORY) },
-                    icon = {
-                        Icon(
-                            if (selectedTab == BusinessTab.HISTORY) Icons.Filled.History else Icons.Outlined.History,
-                            contentDescription = "Historial"
-                        )
-                    },
-                    label = { Text("Historial", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_biz_history")
-                )
-                NavigationBarItem(
-                    selected = selectedTab == BusinessTab.NOTIFICATIONS,
-                    onClick = { navigateToTab(BusinessTab.NOTIFICATIONS) },
-                    icon = {
-                        BadgedBox(
-                            badge = {
-                                if (unreadCount > 0) {
-                                    Badge { Text("$unreadCount") }
-                                }
-                            }
-                        ) {
-                            Icon(
-                                if (selectedTab == BusinessTab.NOTIFICATIONS) Icons.Filled.Notifications else Icons.Outlined.Notifications,
-                                contentDescription = "Notificaciones"
-                            )
-                        }
-                    },
-                    label = { Text("Alertas", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.testTag("nav_biz_notifications")
+            val bizTabs = listOf(BusinessTab.MY_STORE, BusinessTab.OFFERS, BusinessTab.PRODUCTS, BusinessTab.HISTORY, BusinessTab.NOTIFICATIONS)
+            val navItems = remember(unreadCount) {
+                listOf(
+                    LiquidNavItem(
+                        label = "Mi tienda",
+                        contentDescription = "Mi tienda",
+                        selectedIcon = Icons.Filled.Storefront,
+                        unselectedIcon = Icons.Outlined.Storefront,
+                        testTag = "nav_biz_store"
+                    ),
+                    LiquidNavItem(
+                        label = "Ofertas",
+                        contentDescription = "Ofertas",
+                        selectedIcon = Icons.Filled.Work,
+                        unselectedIcon = Icons.Outlined.WorkOutline,
+                        testTag = "nav_biz_offers"
+                    ),
+                    LiquidNavItem(
+                        label = "Productos",
+                        contentDescription = "Productos y servicios",
+                        selectedIcon = Icons.Filled.ShoppingBag,
+                        unselectedIcon = Icons.Outlined.ShoppingBag,
+                        testTag = "nav_biz_products"
+                    ),
+                    LiquidNavItem(
+                        label = "Historial",
+                        contentDescription = "Historial",
+                        selectedIcon = Icons.Filled.History,
+                        unselectedIcon = Icons.Outlined.History,
+                        testTag = "nav_biz_history"
+                    ),
+                    LiquidNavItem(
+                        label = "Alertas",
+                        contentDescription = "Notificaciones",
+                        selectedIcon = Icons.Filled.Notifications,
+                        unselectedIcon = Icons.Outlined.Notifications,
+                        badgeCount = unreadCount,
+                        testTag = "nav_biz_notifications"
+                    )
                 )
             }
+            LiquidNavigationBar(
+                items = navItems,
+                selectedIndex = bizTabs.indexOf(selectedTab).coerceAtLeast(0),
+                onItemSelected = { index ->
+                    bizTabs.getOrNull(index)?.let { navigateToTab(it) }
+                }
+            )
         }
     ) { padding ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
+                .padding(padding),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = adaptive.maxContentWidth)
+            ) {
             if (pendingSyncCount > 0) {
                 Surface(
-                    color = Color(0xFF1A4B9E).copy(alpha = 0.88f),
-                    border = BorderStroke(1.dp, Color(0xFFB8EC2E).copy(alpha = 0.55f)),
+                    color = Color(0xFF56B0FF).copy(alpha = 0.48f),
+                    border = BorderStroke(1.dp, Color(0xFFB8EC2E).copy(alpha = 0.65f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -560,6 +546,7 @@ fun BusinessEcosystemScreen(
                     )
                 }
             }
+            }
         }
 
         if (showDeletionFloatingNotice) {
@@ -699,7 +686,7 @@ private fun BusinessHistoryTab(
                     Card(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
-                            containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                            containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                             contentColor = Color.White
                         ),
                         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
@@ -768,10 +755,11 @@ private fun BusinessNotificationsTab(
     onMarkRead: (String) -> Unit,
     onClearAll: () -> Unit
 ) {
+    val adaptive = LocalAdaptiveLayout.current
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = adaptive.screenPadding, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         FlowRow(
@@ -838,9 +826,9 @@ private fun BusinessNotificationsTab(
                         shape = RoundedCornerShape(16.dp),
                         colors = CardDefaults.cardColors(
                             containerColor = when {
-                                isAccountDeletionNotif -> AlertRed.copy(alpha = 0.18f)
-                                notif.isRead -> Color(0xFF1E4FA8).copy(alpha = 0.72f)
-                                else -> Color(0xFF2869D6).copy(alpha = 0.80f)
+                                isAccountDeletionNotif -> AlertRed.copy(alpha = 0.22f)
+                                notif.isRead -> Color(0xFF4296F5).copy(alpha = 0.36f)
+                                else -> Color(0xFF6EC4FF).copy(alpha = 0.50f)
                             },
                             contentColor = Color.White
                         ),
@@ -1000,14 +988,15 @@ private fun BusinessSettingsScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            val adaptive = LocalAdaptiveLayout.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = adaptive.maxFormWidth)
                     .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = adaptive.formHorizontalPadding, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(
@@ -1143,7 +1132,7 @@ private fun BusinessSettingsScreen(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF1A4B9E).copy(alpha = 0.80f),
+                        containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                         contentColor = Color.White
                     ),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),

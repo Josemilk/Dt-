@@ -137,6 +137,10 @@ class CubaConectaRepository(
         flushPendingSyncQueue()
     }
 
+    suspend fun ensureDemoCatalogSeeded(province: String) {
+        DemoCatalogSeeder.ensureSeededForProvince(context, db, province)
+    }
+
     fun observePendingSyncCount(): Flow<Int> = pendingSyncDao.observePendingCount()
     fun observePendingBusinessSyncCount(): Flow<Int> = pendingSyncDao.observePendingBusinessCount()
     fun observePendingOperations(): Flow<List<PendingSyncOperationEntity>> =

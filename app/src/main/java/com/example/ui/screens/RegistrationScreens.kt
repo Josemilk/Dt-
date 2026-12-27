@@ -66,6 +66,7 @@ import com.example.ui.components.LocationShareCard
 import com.example.ui.components.ProvinceMunicipalitySelector
 import com.example.ui.components.formatCubanPhone
 import com.example.ui.theme.DtoMidnightNavy
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.util.ImageStorageHelper
 import java.io.File
 
@@ -141,14 +142,15 @@ fun BusinessRegistrationScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            val adaptive = LocalAdaptiveLayout.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = adaptive.maxFormWidth)
                     .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
+                    .padding(horizontal = adaptive.formHorizontalPadding, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 // Optional Business Image
@@ -375,14 +377,15 @@ fun UserRegistrationScreen(
                 .fillMaxSize()
                 .padding(padding)
         ) {
+            val adaptive = LocalAdaptiveLayout.current
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .widthIn(max = 600.dp)
+                    .widthIn(max = adaptive.maxFormWidth)
                     .align(Alignment.TopCenter)
                     .verticalScroll(rememberScrollState())
                     .imePadding()
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
+                    .padding(horizontal = adaptive.formHorizontalPadding, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Surface(

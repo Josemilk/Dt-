@@ -130,9 +130,9 @@ fun BusinessOffersTab(
         ) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = Color(0xFF2869D6).copy(alpha = 0.72f),
+                color = Color(0xFF56B0FF).copy(alpha = 0.42f),
                 contentColor = Color.White,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -213,7 +213,7 @@ fun BusinessOffersTab(
                             },
                             shape = RoundedCornerShape(16.dp),
                             colors = CardDefaults.cardColors(
-                                containerColor = Color(0xFF235BC4).copy(alpha = 0.76f),
+                                containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                                 contentColor = Color.White
                             ),
                             border = BorderStroke(
@@ -645,7 +645,7 @@ fun BusinessProductsTab(
         Card(
             shape = RoundedCornerShape(16.dp),
             colors = CardDefaults.cardColors(
-                containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                 contentColor = Color.White
             ),
             border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
@@ -1032,7 +1032,7 @@ fun BusinessProductsTab(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF235BC4).copy(alpha = 0.72f),
+                        containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                         contentColor = Color.White
                     ),
                     border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
@@ -1197,7 +1197,7 @@ fun BusinessMyStoreTab(
                 Card(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                        containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                         contentColor = Color.White
                     ),
                     border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f))
@@ -1220,7 +1220,7 @@ fun BusinessMyStoreTab(
                 Card(
                     shape = RoundedCornerShape(18.dp),
                     colors = CardDefaults.cardColors(
-                        containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                        containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                         contentColor = Color.White
                     ),
                     border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),

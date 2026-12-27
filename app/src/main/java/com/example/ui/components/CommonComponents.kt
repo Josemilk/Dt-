@@ -546,15 +546,15 @@ fun LocationShareCard(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (latitude != null && longitude != null) {
-                Color(0xFF14533C).copy(alpha = 0.82f)
+                Color(0xFF14533C).copy(alpha = 0.72f)
             } else {
-                Color(0xFF1D4CA3).copy(alpha = 0.78f)
+                Color(0xFF56B0FF).copy(alpha = 0.42f)
             },
             contentColor = Color.White
         ),
         border = BorderStroke(
             1.dp,
-            if (latitude != null && longitude != null) EmeraldTertiary.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.30f)
+            if (latitude != null && longitude != null) EmeraldTertiary.copy(alpha = 0.7f) else Color(0xFFC8E8FF).copy(alpha = 0.52f)
         ),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -906,10 +906,10 @@ fun StoreRatingTrendCard(
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+            containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
             contentColor = Color.White
         ),
-        border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f)),
+        border = BorderStroke(1.2.dp, Color(0xFFC8E8FF).copy(alpha = 0.54f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
         modifier = modifier.fillMaxWidth()
     ) {
@@ -1157,9 +1157,9 @@ fun CrystalGlassCard(
             .background(
                 Brush.linearGradient(
                     listOf(
-                        Color(0xFF66AEFF).copy(alpha = 0.46f - 0.06f * pressProgress),
-                        Color(0xFF3982F6).copy(alpha = 0.52f),
-                        Color(0xFF1F5AC9).copy(alpha = 0.60f + 0.08f * pressProgress)
+                        Color(0xFF7EC8FF).copy(alpha = 0.42f - 0.06f * pressProgress),
+                        Color(0xFF4CA2FF).copy(alpha = 0.38f),
+                        Color(0xFF2E7EEF).copy(alpha = 0.44f + 0.08f * pressProgress)
                     )
                 )
             )

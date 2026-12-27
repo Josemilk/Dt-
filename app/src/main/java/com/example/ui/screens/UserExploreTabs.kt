@@ -98,6 +98,8 @@ import com.example.ui.CubaConectaViewModel
 import com.example.ui.components.ContactActionRow
 import com.example.ui.components.CrystalGlassCard
 import com.example.ui.components.InteractiveStarRatingBar
+import com.example.ui.components.IridescentGlass3DCard
+import com.example.ui.components.IridescentGlassIconBadge
 import com.example.ui.components.RatingStarsDisplay
 import com.example.ui.components.categoryIcon
 import com.example.ui.components.formatDateTime
@@ -105,6 +107,7 @@ import com.example.ui.theme.CobaltPrimary
 import com.example.ui.theme.DtoElectricBlue
 import com.example.ui.theme.DtoMidnightNavy
 import com.example.ui.theme.EmeraldTertiary
+import com.example.ui.theme.LocalAdaptiveLayout
 import com.example.ui.theme.SuccessGreen
 import com.example.ui.theme.TenderYellowGreen
 import com.example.util.ExternalIntents
@@ -133,6 +136,7 @@ fun UserOffersTab(
     onReviewSubmitted: () -> Unit
 ) {
     val context = LocalContext.current
+    val adaptive = LocalAdaptiveLayout.current
     var selectedCategory by remember { mutableStateOf<String?>(null) }
     var selectedBusinessId by remember { mutableStateOf<String?>(null) }
     var selectedProductId by remember { mutableStateOf<String?>(null) }
@@ -692,8 +696,8 @@ fun UserOffersTab(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                contentPadding = PaddingValues(horizontal = adaptive.screenPadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(adaptive.gridSpacing)
             ) {
                 item {
                     CrystalGlassCard(
@@ -758,60 +762,60 @@ fun UserOffersTab(
                     }
                 }
 
-                // 2-column grid of rounded square category tiles with floating glass-blue depth
-                val chunkedCategories = AppCategories.businessCategories.chunked(2)
+                // Adaptive grid of 3D iridescent glass category tiles (2 cols phone, 3 medium, 4 tablet)
+                val gridColumns = adaptive.categoryGridColumns
+                val chunkedCategories = AppCategories.businessCategories.chunked(gridColumns)
                 items(chunkedCategories) { rowCategories ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(adaptive.gridSpacing)
                     ) {
                         rowCategories.forEach { cat ->
                             val idx = AppCategories.businessCategories.indexOf(cat)
                             val accent = tileColors[idx % tileColors.size]
                             val registeredBizCount = allBusinesses.count { it.category == cat }
 
-                            CrystalGlassCard(
+                            IridescentGlass3DCard(
                                 onClick = { selectedCategory = cat },
-                                cornerRadiusDp = 22f,
+                                cornerRadius = adaptive.categoryCardCorner,
+                                variantIndex = idx,
                                 fillHeight = true,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
-                                    .defaultMinSize(minHeight = 132.dp)
+                                    .defaultMinSize(minHeight = adaptive.categoryCardMinHeight)
                                     .testTag("category_tile_$idx")
                             ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(14.dp),
+                                        .padding(adaptive.cardPadding),
                                     verticalArrangement = Arrangement.SpaceBetween,
                                     horizontalAlignment = Alignment.Start
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
+                                        verticalAlignment = Alignment.Top
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(42.dp)
-                                                .clip(RoundedCornerShape(14.dp))
-                                                .background(DtoMidnightNavy.copy(alpha = 0.55f)),
-                                            contentAlignment = Alignment.Center
+                                        IridescentGlassIconBadge(
+                                            size = adaptive.categoryIconBadgeSize,
+                                            cornerRadius = adaptive.categoryIconBadgeCorner
                                         ) {
                                             Icon(
                                                 imageVector = categoryIcon(cat),
                                                 contentDescription = null,
-                                                tint = TenderYellowGreen,
-                                                modifier = Modifier.size(22.dp)
+                                                tint = Color.White,
+                                                modifier = Modifier.size(adaptive.categoryIconBadgeSize * 0.5f)
                                             )
                                         }
                                         if (registeredBizCount > 0) {
                                             Surface(
                                                 shape = CircleShape,
-                                                color = accent
+                                                color = accent.copy(alpha = 0.85f),
+                                                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.7f))
                                             ) {
                                                 Text(
                                                     text = "$registeredBizCount",
@@ -831,7 +835,7 @@ fun UserOffersTab(
                                             text = cat,
                                             style = MaterialTheme.typography.titleSmall,
                                             color = Color.White,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.Bold
                                         )
                                         Text(
                                             text = if (registeredBizCount == 1) {
@@ -840,14 +844,14 @@ fun UserOffersTab(
                                                 "$registeredBizCount empresas registradas"
                                             },
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = if (registeredBizCount > 0) TenderYellowGreen else Color(0xFFC5DCFF),
+                                            color = if (registeredBizCount > 0) TenderYellowGreen else Color(0xFFD8E8FF),
                                             fontWeight = FontWeight.Medium
                                         )
                                     }
                                 }
                             }
                         }
-                        if (rowCategories.size == 1) {
+                        repeat(gridColumns - rowCategories.size) {
                             Spacer(Modifier.weight(1f))
                         }
                     }
@@ -1045,10 +1049,10 @@ private fun OfferDetailCard(
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color(0xFF235BC4).copy(alpha = 0.78f),
+            containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
             contentColor = Color.White
         ),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+        border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
         Column(
@@ -1269,12 +1273,13 @@ private fun BusinessFullScreenStoreView(
                     }
                 }
             } else {
+                val adaptive = LocalAdaptiveLayout.current
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 156.dp),
+                    columns = GridCells.Adaptive(minSize = adaptive.productCardMinWidth),
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 92.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    contentPadding = PaddingValues(start = adaptive.screenPadding, end = adaptive.screenPadding, top = 14.dp, bottom = 92.dp),
+                    horizontalArrangement = Arrangement.spacedBy(adaptive.gridSpacing),
+                    verticalArrangement = Arrangement.spacedBy(adaptive.gridSpacing)
                 ) {
                     items(products, key = { it.id }) { product ->
                         StoreProductGridCard(
@@ -1332,6 +1337,7 @@ fun UserInStoreTab(
     onSaveProductToHistory: (ProductEntity) -> Unit,
     onReviewSubmitted: () -> Unit
 ) {
+    val adaptive = LocalAdaptiveLayout.current
     var selectedProductId by remember { mutableStateOf<String?>(null) }
     var searchQuery by remember { mutableStateOf("") }
 
@@ -1389,14 +1395,14 @@ fun UserInStoreTab(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = adaptive.screenPadding, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(adaptive.gridSpacing)
             ) {
                 Surface(
                     shape = RoundedCornerShape(16.dp),
-                    color = Color(0xFF1F54B5).copy(alpha = 0.72f),
+                    color = Color(0xFF56B0FF).copy(alpha = 0.40f),
                     contentColor = Color.White,
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f)),
+                    border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     FlowRow(
@@ -1608,11 +1614,11 @@ fun UserInStoreTab(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(minSize = 156.dp),
+                        columns = GridCells.Adaptive(minSize = adaptive.productCardMinWidth),
                         modifier = Modifier.weight(1f),
                         contentPadding = PaddingValues(bottom = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(adaptive.gridSpacing),
+                        verticalArrangement = Arrangement.spacedBy(adaptive.gridSpacing)
                     ) {
                         items(filteredProducts, key = { it.id }) { product ->
                             val isHighlighted = highlightedBusinessId != null &&
@@ -1645,6 +1651,7 @@ private fun StoreProductGridCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val adaptive = LocalAdaptiveLayout.current
     val firstImg = product.imagePathsJoined
         .split(CubaConectaRepository.IMAGE_DELIMITER)
         .firstOrNull { it.isNotBlank() }
@@ -1654,16 +1661,16 @@ private fun StoreProductGridCard(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isHighlighted) {
-                Color(0xFF1F6FEB).copy(alpha = 0.88f)
+                Color(0xFF6EC4FF).copy(alpha = 0.52f)
             } else {
-                Color(0xFF2869D6).copy(alpha = 0.72f)
+                Color(0xFF56B0FF).copy(alpha = 0.40f)
             },
             contentColor = Color.White
         ),
         border = if (isHighlighted) {
             BorderStroke(2.2.dp, TenderYellowGreen)
         } else {
-            BorderStroke(1.dp, Color.White.copy(alpha = 0.34f))
+            BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.54f))
         },
         elevation = CardDefaults.cardElevation(defaultElevation = if (isHighlighted) 7.dp else 3.dp),
         modifier = modifier
@@ -1677,13 +1684,13 @@ private fun StoreProductGridCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(130.dp)
+                            .height(adaptive.productImageHeight)
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(130.dp)
+                            .height(adaptive.productImageHeight)
                             .background(Color(0xFF0A245C).copy(alpha = 0.6f)),
                         contentAlignment = Alignment.Center
                     ) {
@@ -1886,9 +1893,9 @@ private fun ProductDetailScreen(
 
             Surface(
                 shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF1E4FA8).copy(alpha = 0.72f),
+                color = Color(0xFF4296F5).copy(alpha = 0.36f),
                 contentColor = Color.White,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.28f)),
+                border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.48f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
@@ -1903,10 +1910,10 @@ private fun ProductDetailScreen(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF235BC4).copy(alpha = 0.74f),
+                    containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                     contentColor = Color.White
                 ),
-                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.30f))
+                border = BorderStroke(1.dp, Color(0xFFC8E8FF).copy(alpha = 0.52f))
             ) {
                 Column(
                     modifier = Modifier
@@ -2055,10 +2062,10 @@ private fun ProductDetailScreen(
             Card(
                 shape = RoundedCornerShape(16.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = Color(0xFF2869D6).copy(alpha = 0.72f),
+                    containerColor = Color(0xFF56B0FF).copy(alpha = 0.42f),
                     contentColor = Color.White
                 ),
-                border = BorderStroke(1.2.dp, Color.White.copy(alpha = 0.36f))
+                border = BorderStroke(1.2.dp, Color(0xFFC8E8FF).copy(alpha = 0.54f))
             ) {
                 Column(
                     modifier = Modifier
